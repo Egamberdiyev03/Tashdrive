@@ -15,17 +15,18 @@ export const night = { value: 0 };          // 0 day .. 1 night, shared by shade
 const camPos = { value: new V3() };
 
 // Large-scale tone variation in world space, hides texture repetition on the ground
-function macro(mat, amount, scale = 1, mix2 = 0) { // mix2: blend in a second, turned and enlarged copy so that the repeat cannot be seen
+function macro(mat, amount, scale = 1, mix2 = 0, big = null) { // big: a photo of 31 m of worn asphalt laid over the fine one: cracks, seams, tyre marks. // mix2: blend in a second, turned and enlarged copy so that the repeat cannot be seen
   mat.onBeforeCompile = s => {
+    if (big) s.uniforms.bigT = { value: big };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;
+      varying vec3 vW;${big ? 'uniform sampler2D bigT;' : ''}
       float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
       float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>', `${mix2 ? 'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(map,mat2(.8,-.6,.6,.8)*vMapUv*.37+.31),smoothstep(.36,.64,n2(vW.xz*.11+19.)));' : '#include <map_fragment>'}
-      {vec2 q=vW.xz*${scale.toFixed(2)};float m=n2(q*.035)*.45+n2(q*.13)*.33+n2(q*.6)*.22;diffuseColor.rgb*=1.+(m-.5)*${amount.toFixed(2)};}`);
+      {vec2 q=vW.xz*${scale.toFixed(2)};float m=n2(q*.035)*.45+n2(q*.13)*.33+n2(q*.6)*.22;diffuseColor.rgb*=1.+(m-.5)*${amount.toFixed(2)};${big ? 'float bg=mix(texture2D(bigT,vW.xz/31.).r,texture2D(bigT,vec2(-vW.z,vW.x)/47.+.37).r,smoothstep(.35,.65,n2(vW.xz*.021+7.)));diffuseColor.rgb*=mix(1.,bg*2.,.7);' : ''}}`);
   };
-  mat.customProgramCacheKey = () => `macro${amount}_${scale}_${mix2}`;
+  mat.customProgramCacheKey = () => `macro${amount}_${scale}_${mix2}_${!!big}`;
   return mat;
 }
 
@@ -39,15 +40,16 @@ export async function buildWorld(scene, city, Q, base, step) {
 
   /* ---------- materials ---------- */
   await step('Yo‘llar');
-  const A = TX.asphalt(S), P = TX.paving(S / 2), Y = TX.yard(S / 2), C = TX.plain(256, [176, 172, 163], 0.25);
+  const C = TX.plain(256, [176, 172, 163], 0.25);
   const loader = new THREE.TextureLoader();
   const load = (u, srgb = true) => new Promise((ok, no) => loader.load(base + u, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; ok(t); }, undefined, no));
-  const grassT = await load('tex/grass.jpg');
+  const photo = async (n, k = 1) => { const [map, normalMap] = await Promise.all([load(`tex/${n}.webp`), load(`tex/${n}_n.webp`, false)]); return { map, normalMap, normalScale: new THREE.Vector2(k, k) }; }; // real surfaces, photographed (Poly Haven, CC0)
+  const [grassT, A, P, Y, stucco, roofT, bigT, detailT] = await Promise.all([load('tex/grass.jpg'), photo('road', .4), photo('pave'), photo('yard'), photo('wall', .7), load('tex/roof.webp'), load('tex/road_m.webp', false), load('tex/detail.webp', false)]);
   const ground = { // material, metres per texture repeat (divides the tile size), height
-    road: [macro(std({ ...A, color: new THREE.Color().setRGB(1.55, 1.5, 1.42), normalScale: new THREE.Vector2(0.55, 0.55) }), 0.5), 5, 0],
-    pave: [macro(std({ ...P, roughness: 0.82 }), 0.35), 2.5, KERB - 0.008],
-    grass: [macro(std({ map: grassT, color: '#b9c59a', roughness: 1 }), 0.8, 1, 1), 5, KERB - 0.008],
-    yard: [macro(std({ ...Y, color: '#cdc9b9', roughness: 1 }), 0.55, 1, 1), 5, KERB - 0.016],
+    road: [macro(std({ ...A, roughness: .93 }), 0.3, 1, 1, bigT), 2.5, 0],
+    pave: [macro(std({ ...P, roughness: 0.86 }), 0.35), 2, KERB - 0.008],
+    grass: [macro(std({ map: grassT, color: '#c2bf98', roughness: 1 }), 0.8, 1, 1), 5, KERB - 0.008],
+    yard: [macro(std({ ...Y, roughness: 1 }), 0.55, 1, 1), 2.5, KERB - 0.016],
     water: [std({ color: '#2f6470', roughness: 0.06, metalness: 0.25 }), 5, 0.06],
   };
   const curbM = std({ ...C, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -59,13 +61,17 @@ export async function buildWorld(scene, city, Q, base, step) {
     await step();
   }
   F.shop = std({ ...TX.shops(S), vertexColors: true, roughness: 1, metalness: 1, emissive: '#fff', emissiveIntensity: 0 }); lights.push([F.shop, 1.5]);
-  for (const k in F) { F[k].onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(1.1));'); }; F[k].customProgramCacheKey = () => 'facade'; } // own headlights must not blind the driver in window glass
-  const stucco = TX.plain(256, [226, 221, 210], 0.16);
+  const PICK = { 0: [.7, 0, .3], 1: [.1, 0, .9], 2: [.3, 0, .7], 3: [0, 0, 0], 6: [.4, 0, .6], 7: [0, 1, 0], 8: [.6, 0, .4], 9: [1, 0, 0], shop: [.8, 0, .2] }; // which photographed wall shows between the windows: plaster, brick, concrete
+  for (const k in F) { // own headlights must not blind the driver in window glass
+    const pick = new V3(...PICK[k]); F[k].onBeforeCompile = s => {
+      s.uniforms.detailT = { value: detailT }; s.uniforms.pick = { value: pick }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW,vFN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFW=(modelMatrix*vec4(transformed,1.)).xyz;vFN=mat3(modelMatrix)*normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW,vFN;uniform sampler2D detailT;uniform vec3 pick;').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        {float w=smoothstep(.55,.8,roughnessFactor)*step(.001,pick.x+pick.y+pick.z);vec2 q=vec2(abs(vFN.x)>abs(vFN.z)?vFW.z:vFW.x,vFW.y);float v=dot(texture2D(detailT,pick.y>.5?q/1.05:q/2.6).rgb,pick)*2.,v2=texture2D(detailT,q/vec2(9.,17.)).r*2.;diffuseColor.rgb*=mix(1.,v*mix(1.,v2,.55),w);}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(1.1));'); }; F[k].customProgramCacheKey = () => 'facade'; }
   F.trim = std({ ...stucco, vertexColors: true, roughness: 0.9 });
   const rib = document.createElement('canvas'); rib.width = 64; rib.height = 64; { const g = rib.getContext('2d'), q = g.createLinearGradient(0, 0, 64, 0); q.addColorStop(0, '#9a9a9a'); q.addColorStop(.5, '#fff'); q.addColorStop(1, '#9a9a9a'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
   const ribT = new THREE.CanvasTexture(rib); ribT.wrapS = ribT.wrapT = THREE.RepeatWrapping; ribT.colorSpace = THREE.SRGBColorSpace; ribT.anisotropy = 8;
   F.sheet = std({ map: ribT, vertexColors: true, roughness: 0.55, metalness: 0.25 });
-  F.flat = std({ ...TX.plain(256, [122, 119, 114], 0.4), vertexColors: true, roughness: 0.95 });
+  F.flat = std({ map: roofT, vertexColors: true, roughness: 0.95 });
   F.dome = std({ map: ribT, color: '#fff', vertexColors: true, roughness: 0.25, metalness: 0.15 });
 
 

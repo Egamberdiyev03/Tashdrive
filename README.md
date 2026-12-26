@@ -47,11 +47,22 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 
 `python3 data/landmarks.py` xaritadan binolar konturi, metro bekatlari, estakada va ustunlarni `public/landmarks.json` ga chiqaradi. `public/js/landmarks.js` shu konturlar ustiga binolarni kod bilan quradi va yaqinlashganda ko'rsatadi. `public/js/look.js` tuman, rang va devor soyasi, `public/js/pace.js` esa kadr vaqtini o'lchab tasvirni qurilma kuchiga moslaydi.
 
+### Avariya, piyoda yurish, 585 joy, fotosurat teksturalar (2026-12-26)
+- `public/js/crash.js`: ag'darilish, kuzov pachoqlanishi, oyna sinishi, uchqun va tutun.
+- `public/js/people.js`, `public/js/walk.js`: piyodalar va mashinadan tushib yurish. `data/people.py`, `data/people_lo.mjs` -> `public/people.json`, `public/people/`. Odam modellari: MakeHuman ma'lumotlari, `ara3d-data` 1.4.0 npm paketi, CC0.
+- `public/js/places.js`, `public/js/citymap.js`: `data/places.py` -> `public/places.json` (585 joy, 50 metro bekati). Manba: Overture Maps places (CDLA Permissive 2.0) va OpenStreetMap (ODbL).
+- `public/js/landmarks.js`: Chorsu, Sirk, Navoiy teatri, Hazrati Imom, Minor, Islom sivilizatsiyasi markazi, Ko'kaldosh, Anjumanlar saroyi, Temuriylar muzeyi, Humo Arena va stadionlar.
+- `public/tex/*.webp`, `public/sky/*.webp`: Poly Haven fotosuratlari (asphalt_01, aerial_asphalt_01, asphalt_04, concrete_pavement, grass_ground, painted_plaster_wall, brick_4, concrete_wall_008, kloofendal_48d_partly_cloudy_puresky, industrial_sunset_02_puresky), CC0. Skriptlar: `data/photo.py`, `data/sky.py`.
+- `public/js/net.js`: ixtiyoriy `w` maydoni qo'shildi, do'st piyoda yurganda uning joyi.
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.
 - Sport kupe: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © Darmstadt Graphics Group, Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), o'zgartirilgan.
 - Daraxtlar va ularning rasmlari: [EZ-Tree](https://github.com/dgreenheck/ez-tree), MIT (`licenses/ez-tree.txt`).
+- Osmon, asfalt, trotuar, devor va tuproq rasmlari: [Poly Haven](https://polyhaven.com), CC0.
+- Odam modellari: [MakeHuman](http://www.makehumancommunity.org) ma'lumotlari (`ara3d-data` npm paketi), CC0.
+- Joylar ro'yxati (`public/places.json`): Overture Maps places, [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/), va OpenStreetMap, ODbL.
 - Three.js: MIT (`licenses/three.txt`).
 - Malibu, BYD Han, BYD Song Plus, BYD Seal (`public/cars/`): [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). O'yin uchun o'zgartirilgan (yengillashtirilgan, qayta bo'yalgan, davlat raqami qo'shilgan) va shu litsenziyada tarqatiladi. **Tijoratda ishlatib bo'lmaydi: bu modellar turganda saytda reklama va sotuv bo'lmasligi kerak.**
 - Gentra: [uzb_rx7](https://sketchfab.com/uzbek_supra), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), xuddi shunday o'zgartirilgan.

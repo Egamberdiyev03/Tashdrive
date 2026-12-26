@@ -5,9 +5,12 @@ b=pq.read_table('city/building.parquet',columns=['id','names','geometry']);bg=sh
 p=pq.read_table('city/building_part.parquet',columns=['building_id','height','min_height','num_floors','geometry']);pr=p.select(['building_id','height','min_height','num_floors']).to_pylist();pg=shapely.transform(shapely.from_wkb(p['geometry'].to_numpy(zero_copy_only=False)),loc)
 ids=b['id'].to_pylist();R=lambda q,s=.25:[round(v,1) for c in shapely.geometry.polygon.orient(q).simplify(s).exterior.coords[:-1] for v in c]
 def at(x,y,r=8):
-    l=[i for i in bt.query(Point(x,y).buffer(r)) if bg[i].distance(Point(x,y))<r];return max(l,key=lambda i:(bg[i].contains(Point(x,y)),bg[i].area))
+    l=[i for i in bt.query(Point(x,y).buffer(r)) if bg[i].distance(Point(x,y))<r]
+    if not l:return at(x,y,r*3)
+    return max(l,key=lambda i:(bg[i].contains(Point(x,y)),bg[i].area))
 SITES=dict(tv=(433,3835),nbu=(325,2735),nest=(-2317,102),nesto=(-2252,160),dost=(-3204,-278),cong=(-2566,194),mall=(-2278,564),aloqa=(-2773,304),asaka=(-2848,227),bomi=(-2852,141),sqb=(-2772,148),planet=(-2697,444),
- mpark=(-2993,-751),mcastle=(-3027,-886),maqua=(-2813,-906),shim=(596,-2207),jan=(-4471,-5759),avt=(-7238,-5935),air2=(-1069,-5430),air3=(-918,-5271))
+ mpark=(-2993,-751),mcastle=(-3027,-886),maqua=(-2813,-906),shim=(596,-2207),jan=(-4471,-5759),avt=(-7238,-5935),air2=(-1069,-5430),air3=(-918,-5271),
+ chorsu=(-3726,1735),sirk=(-3067,1510),navoiy=(-679,-215),imom=(-3213,2922),minor=(-377,2696),civ=(-3285,2675),kok=(-3630,1356),forum=(245,-179),bstad=(-5608,-3488),pax=(-1619,482),humo=(-2321,-353),timur=(-55,281),olim=(12371,1248),yts=(16337,-4556))
 S={}
 for k,(x,y) in SITES.items():
     i=at(x,y);q=bg[i];q=max(polys(q),key=lambda a:a.area) if q.geom_type!='Polygon' else q;S[k]=dict(r=R(q),p=[[a['height'] or (a['num_floors'] or 1)*3.4,a['min_height'] or 0,R(max(polys(h),key=lambda a:a.area))] for a,h in zip(pr,pg) if a['building_id']==ids[i]] if k in('nbu','nest','cong','air2','air3','dost','aloqa','asaka','bomi') else [])

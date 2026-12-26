@@ -1,5 +1,6 @@
 // Vehicle dynamics: planar rigid body on four sprung wheels, combined-slip tyres, torque curve, automatic gearbox, ABS and traction control.
 // Pure maths, no rendering. Runs at 240 Hz.
+import { Tumble, launch } from './crash.js';
 const G = 9.81;
 // Per-car data. m kg (with driver), a/b axle distances from the centre of mass, R wheel radius, tq [rpm, N m] points, drive f/r/a, grip relative to a sports tyre
 const base = { h: .52, rest: .09, idle: 750, red: 6500, rev: 3.3, cd: .42, grip: 1, eb: 26, L: 0, sh: .2 };
@@ -29,13 +30,14 @@ export class Car {
     this.gear = 1; this.rpm = SPEC.idle; if (this.x != null) this.place(this.x, this.z, this.yaw);
   }
   place(x, z, yaw) {
-    Object.assign(this, { x, z, yaw, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, steer: 0, gear: 1, rpm: this.S.idle, shift: 0, thr: 0, ax: 0, ay: 0, hit: 0, reverse: false });
+    Object.assign(this, { x, z, yaw, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, steer: 0, gear: 1, rpm: this.S.idle, shift: 0, thr: 0, ax: 0, ay: 0, hit: 0, reverse: false, tum: null, bumps: [], calm: 0 });
     const g = this.w.height(x, z); this.y = g; for (const w of this.wheels) { w.om = 0; w.g = g; w.comp = this.S.rest; }
   }
   get speed() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
   // input: {steer:-1..1 (+ left), gas:0..1, brake:0..1, hand:bool, direct:bool}
   update(dt, inp) {
-    this.acc = Math.min(this.acc + dt, 0.1); this.hit = 0;
+    this.acc = Math.min(this.acc + dt, 0.1); this.hit = 0; this.bumps.length = 0; this.calm -= dt;
+    if (this.tum) { this.fly(dt); return; }
     const h = 1 / 240;
     for (const w of this.wheels) { // surface lookup once per frame
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), px = this.x + w.x * c + w.z * s, pz = this.z - w.x * s + w.z * c, W = this.w;
@@ -43,7 +45,21 @@ export class Car {
       w.tg = t / 3; w.road = W.onRoad(px, pz); w.grass = !w.road && W.onGrass(px, pz); w.mu = (w.road ? 1.24 : w.grass ? .72 : 1.1) * this.S.grip;
     }
     while (this.acc >= h) { this.step(h, inp); this.acc -= h; }
+    let b = null; for (const q of this.bumps) if (!b || q.dv > b.dv) b = q;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), vl = this.vx * c - this.vz * s, curb = this.wheels.some(w => w.road) && this.wheels.some(w => !w.road);
+    if (this.calm < 0) { // thrown off the wheels by a blow, or tripped by the kerb while sliding sideways
+      const L = b ? launch(b.nx * c - b.nz * s, b.nx * s + b.nz * c, b.dv, this.r, this.S.h > .58 ? 1.25 : 1) : curb && Math.abs(vl) > 9.5 ? launch(-Math.sign(vl), 0, Math.abs(vl) * .8, this.r, this.S.h > .58 ? 1.25 : 1) : null; if (L) this.roll3(L);
+    }
   }
+  roll3(L) { const S = this.S; this.acc = 0; this.down = 0; this.tum = new Tumble({ W: S.W, F: S.F, B: -S.B, H: S.H, h: S.h, m: S.m, Ip: S.Ip, Iz: S.Iz, Ir: S.Ir, tr: S.tr, za: S.a, zb: -S.b }, this.w, this.x, this.z, this.yaw, this.vx, L.vy, this.vz, L.ox, L.oy, L.oz); this.tum.self = this; }
+  fly(dt) { // rolling over: no wheels on the ground, no controls
+    const T = this.tum, S = this.S; this.thr = 0; this.brk = 0; this.rpm += (S.idle - this.rpm) * Math.min(1, dt * 3); this.shift = 0; for (const w of this.wheels) { w.om *= 1 - dt * .5; w.rot += w.om * dt; w.slip = 0; w.load = 0; w.road = w.grass = false; }
+    if (this.lift != null) { this.lift += dt / 1.1; const k = Math.min(1, this.lift), e = k * k * (3 - 2 * k); T.q.slerpQuaternions(this.q0, this.q1, e); T.p.y = this.y0 + (S.h + .02 - this.y0) * e + Math.sin(e * Math.PI) * .75; if (k >= 1) { this.lift = null; this.land(); } return; }
+    if (!T.done) { T.update(dt); for (const h of T.hits) this.hit = Math.max(this.hit, h[4]); }
+    this.x = T.p.x; this.z = T.p.z; this.y = T.p.y - S.h; this.vx = T.v.x; this.vz = T.v.z; this.yaw = T.yaw; this.r = 0;
+    if (T.done === 'wheels') this.land(); else if (T.done) { this.vx = this.vz = 0; T.v.set(0, 0, 0); if ((this.down += dt) > 3) { this.lift = 0; this.q0 = T.q.clone(); this.q1 = T.q.clone().set(0, Math.sin(this.yaw / 2), 0, Math.cos(this.yaw / 2)); if (this.q1.dot(this.q0) < 0) this.q1.set(0, -this.q1.y, 0, -this.q1.w); this.y0 = T.p.y; } }
+  }
+  land() { const { x, z, yaw, vx, vz } = this, w = this.tum; this.tum = null; this.x = x; this.z = z; this.yaw = yaw; this.y = this.w.height(x, z); this.vy = this.vp = this.vr = this.pitch = this.roll = 0; this.r = Math.max(-1.5, Math.min(1.5, w.o.y)); this.vx = vx; this.vz = vz; this.gear = 1; this.reverse = false; this.calm = 1; const s = Math.sin(yaw), c = Math.cos(yaw), v = vx * s + vz * c; for (const q of this.wheels) { q.om = v / this.S.R; q.g = q.tg = this.y; q.comp = this.S.rest; } }
   step(dt, inp) {
     const S = this.S, R = S.R, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     const vf = this.vx * sn + this.vz * cs, vl = this.vx * cs - this.vz * sn; // forward, left
@@ -129,19 +145,19 @@ export class Car {
         const dx = s[2] - s[0], dz = s[3] - s[1], t = clamp(((cx - s[0]) * dx + (cz - s[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), nx = cx - s[0] - dx * t, nz = cz - s[1] - dz * t, d = Math.hypot(nx, nz);
         if (d < r && d > 1e-4) this.push(nx / d, nz / d, r - d, cx - nx / d * r, cz - nz / d * r);
       }
-      if (posts) for (const p of posts) { const nx = cx - p[0], nz = cz - p[1], d = Math.hypot(nx, nz); if (d < r + p[2] && d > 1e-4) this.push(nx / d, nz / d, r + p[2] - d, cx - nx / d * r, cz - nz / d * r); }
+      if (posts) for (const p of posts) { const nx = cx - p[0], nz = cz - p[1], d = Math.hypot(nx, nz); if (d < r + p[2] && d > 1e-4) this.push(nx / d, nz / d, r + p[2] - d, cx - nx / d * r, cz - nz / d * r, undefined, 1); }
       for (const l of [this.w.movers, park]) if (l) for (const m of l) {
         if (m.gone || Math.abs(m.x - cx) > 5 || Math.abs(m.z - cz) > 5) continue; const ms = Math.sin(m.yaw), mc = Math.cos(m.yaw), hw = m.hw ?? .84, hl = (m.hl ?? 2.24) - hw;
         for (const q of [hl, 0, -hl]) { const nx = cx - m.x - ms * q, nz = cz - m.z - mc * q, d = Math.hypot(nx, nz), R2 = r + hw; if (d < R2 && d > 1e-4) this.push(nx / d, nz / d, R2 - d, cx - nx / d * r, cz - nz / d * r, m); }
       }
     }
   }
-  push(nx, nz, depth, px, pz, m) {
+  push(nx, nz, depth, px, pz, m, post) {
     const S = this.S, im = m ? 1 / (m.mass ?? 1150) : 0, ux = m ? m.vx : 0, uz = m ? m.vz : 0; this.x += nx * depth; this.z += nz * depth;
     const rx = px - this.x, rz = pz - this.z, vx = this.vx + this.r * rz - ux, vz = this.vz - this.r * rx - uz, vn = vx * nx + vz * nz; if (vn >= 0) return;
     const cn = rz * nx - rx * nz, j = -(1 + .12) * vn / (1 / S.m + im + cn * cn / S.Iz); let ix = nx * j, iz = nz * j;
     const tx = -nz, tz = nx, vt = vx * tx + vz * tz, ct = rz * tx - rx * tz, jt = clamp(-vt / (1 / S.m + im + ct * ct / S.Iz), -.35 * j, .35 * j); ix += tx * jt; iz += tz * jt;
-    this.vx += ix / S.m; this.vz += iz / S.m; this.r = clamp(this.r + (rz * ix - rx * iz) / S.Iz, -4, 4); this.hit = Math.max(this.hit, -vn);
-    if (m) { m.vx -= ix * im; m.vz -= iz * im; const ax = px - m.x, az = pz - m.z; m.spin = clamp((m.spin || 0) - (az * ix - ax * iz) / 2100, -3, 3); if (-vn > .6 || m.still) m.stun = 5; m.onHit?.(m); }
+    this.vx += ix / S.m; this.vz += iz / S.m; this.r = clamp(this.r + (rz * ix - rx * iz) / S.Iz, -4, 4); this.hit = Math.max(this.hit, -vn); if (-vn > 1.5) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.bumps.push({ nx, nz, px, pz, dv: j / S.m, rel: -vn, m, post, l: [rx * c - rz * s, .55, rx * s + rz * c], n: [nx * c - nz * s, 0, nx * s + nz * c] }); }
+    if (m) { m.vx -= ix * im; m.vz -= iz * im; const ax = px - m.x, az = pz - m.z; m.spin = clamp((m.spin || 0) - (az * ix - ax * iz) / 2100, -3, 3); if (-vn > .6 || m.still) m.stun = 5; m.onHit?.(m); if (-vn > 2) this.w.blow?.(m, -nx, -nz, j * im, px, pz, -vn); }
   }
 }

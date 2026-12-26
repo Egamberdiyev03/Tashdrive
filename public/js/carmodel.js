@@ -1,11 +1,15 @@
 // Shared car paint material, loader for the baked road cars and the instanced fleet that draws traffic and parked cars.
 import * as THREE from 'three';
-export function carMaterial(t, inst) { // t: col, orm (R paint mask, G rough, B metal), nor, aux (R front lamps, G tail lamps, B wheel-arch cut-out)
+export function carMaterial(t, inst, box) { // t: col, orm (R paint mask, G rough, B metal), nor, aux (R front lamps, G tail lamps, B wheel-arch cut-out)
   const m = new THREE.MeshPhysicalMaterial({ map: t.col, normalMap: t.nor, roughnessMap: t.orm, metalnessMap: t.orm, clearcoatMap: t.orm, roughness: 1, metalness: 1, clearcoat: .8, clearcoatRoughness: .26 });
   const lamp = m.userData.lamp = { value: new THREE.Vector2() }; // x front, y tail
   m.onBeforeCompile = s => { // instance attribute brake: -1 lamps off, 0 rolling, 1 braking
     s.uniforms.uAux = { value: t.aux }; s.uniforms.uLamp = lamp;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${inst ? 'attribute float brake;varying float vBr;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${inst ? 'vBr=brake;' : ''}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${inst ? 'attribute float brake;attribute vec4 dent;uniform vec4 uBox;varying float vBr;float wb(vec3 p){return .5+.5*sin(p.x*9.1+1.7*sin(p.y*7.3+p.z*3.1))*cos(p.z*8.3+1.3*sin(p.x*5.9));}' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${inst ? 'vBr=brake;transformed+=dq;' : ''}`);
+    if (inst) { s.uniforms.uBox = box; s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      vec3 dq=vec3(0.);if(dent.x+dent.y+dent.z+dent.w>.01){vec3 p=position;float u=wb(p),g=wb(p.zxy*1.7+3.),up=smoothstep(.1,.5,p.y);
+      float a=dent.x*smoothstep(uBox.x-1.25,uBox.x,p.z),b=dent.y*(1.-smoothstep(uBox.y,uBox.y+1.15,p.z)),c=dent.z*smoothstep(uBox.z-.5,uBox.z,p.x)*(1.-smoothstep(.3,1.7,abs(p.z))),d=dent.w*smoothstep(uBox.z-.5,uBox.z,-p.x)*(1.-smoothstep(.3,1.7,abs(p.z)));
+      dq.z=(-a*(.38+.3*u)+b*(.34+.3*u));dq.x=(-c+d)*(.2+.2*u);dq.y=(a+b)*(u-.45)*.3*up+(c+d)*(g-.5)*.16;dq.x+=(a+b)*(g-.5)*.22;float k=clamp(a+b+c+d,0.,1.);objectNormal=normalize(objectNormal+k*vec3(g-.5,u-.5,wb(p.yzx*2.+7.)-.5)*1.5);}`); }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uAux;uniform vec2 uLamp;${inst ? 'varying float vBr;' : ''}`)
       .replace('#include <map_fragment>', `vec4 tx=texture2D(map,vMapUv);vec3 ax=texture2D(uAux,vMapUv).rgb;if(ax.b>.5)discard;
         float pm=texture2D(roughnessMap,vMapUv).r;vec3 pc=diffuseColor.rgb;`)
@@ -38,12 +42,12 @@ export class Fleet {
   constructor(scene, models, Q, glow) {
     this.near = [11, 18, 26][Q.detail]; this.mid = [32, 55, 80][Q.detail]; this.reach = [120, 230, 380][Q.detail]; this.full = [this.near, this.mid, this.reach]; this.m = {}; this.mats = [];
     for (const J of models) {
-      const mat = carMaterial(J.tex, true); if (!Q.detail) { mat.clearcoat = 0; mat.clearcoatMap = null; } this.mats.push(mat); const im = {};
+      const mat = carMaterial(J.tex, true, { value: new THREE.Vector4(J.F, J.B, J.W, J.H) }); if (!Q.detail) { mat.clearcoat = 0; mat.clearcoatMap = null; } this.mats.push(mat); const im = {};
       for (const [k, cap, sh] of [['body', 24, 1], ['wheel', 96, 1], ['bodyLo', 90, 1], ['wheelLo', 360, 0], ['far', 420, 0]]) {
         const g = new THREE.BufferGeometry(), s = J[k]; g.index = s.index; for (const a in s.attributes) g.setAttribute(a, s.attributes[a]);
-        const br = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); br.setUsage(THREE.DynamicDrawUsage); g.setAttribute('brake', br);
+        const br = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); br.setUsage(THREE.DynamicDrawUsage); g.setAttribute('brake', br); const dn = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); dn.setUsage(THREE.DynamicDrawUsage); g.setAttribute('dent', dn);
         const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); o.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        o.frustumCulled = false; o.castShadow = !!sh; o.receiveShadow = k !== 'far'; o.count = 0; o.br = br; o.cap = cap; scene.add(o); im[k] = o;
+        o.frustumCulled = false; o.castShadow = !!sh; o.receiveShadow = k !== 'far'; o.count = 0; o.br = br; o.dn = dn; o.dirty = false; o.cap = cap; scene.add(o); im[k] = o;
       }
       this.m[J.id] = { J, im };
     }
@@ -54,22 +58,23 @@ export class Fleet {
   envMap(t, k) { for (const m of this.mats) { m.envMap = t; m.envMapIntensity = k; m.needsUpdate = true; } }
   light(night) { for (const m of this.mats) m.userData.lamp.value.set(night > .2 ? 3.2 : .25, night > .2 ? .7 : .4); }
   begin(cam) { this.cam = cam.position; cam.updateMatrixWorld(); this.P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.F.setFromProjectionMatrix(this.P); for (const k in this.m) for (const j in this.m[k].im) this.m[k].im[j].count = 0; this.sh.count = 0; }
-  put(o, el, c, br) { if (o.count >= o.cap) return; const i = o.count++; o.instanceMatrix.array.set(el, i * 16); o.instanceColor.array.set(c, i * 3); o.br.array[i] = br; }
-  add(id, x, y, z, yaw, c, br, spin = 0, steer = 0) { // c linear rgb
+  put(o, el, c, br, dn) { if (o.count >= o.cap) return; const i = o.count++; if (dn) { o.dn.array.set(dn, i * 4); o.dirty = true; } else if (o.dn.array[i * 4] + o.dn.array[i * 4 + 1] + o.dn.array[i * 4 + 2] + o.dn.array[i * 4 + 3]) { o.dn.array.fill(0, i * 4, i * 4 + 4); o.dirty = true; } o.instanceMatrix.array.set(el, i * 16); o.instanceColor.array.set(c, i * 3); o.br.array[i] = br; }
+  add(id, x, y, z, yaw, c, br, spin = 0, steer = 0, dent = null, pose = null) { // c linear rgb
     const dx = x - this.cam.x, dz = z - this.cam.z, d = Math.hypot(dx, dz); if (d > this.reach) return; if (d > 13) { this.S.center.set(x, 1, z); if (!this.F.intersectsSphere(this.S)) return; }
-    const { J, im } = this.m[id], s = Math.sin(yaw), k = Math.cos(yaw), hi = d < this.near, far = d > this.mid; EL.set([k, 0, -s, 0, 0, 1, 0, 0, s, 0, k, 0, x, y, z, 1]);
-    if (this.sh.count < 700 && d < this.reach * .7) { const w = J.W * 2 + .75, l = J.F - J.B + .7, m = (J.F + J.B) / 2; E2.set([k * w, 0, -s * w, 0, 0, 1, 0, 0, s * l, 0, k * l, 0, x + s * m, y + .022, z + k * m, 1]); this.sh.instanceMatrix.array.set(E2, this.sh.count++ * 16); }
-    if (far) { this.put(im.far, EL, c, br); return; }
-    this.put(hi ? im.body : im.bodyLo, EL, c, br); const wo = J.W - J.tw / 2 - .03, wm = hi ? im.wheel : im.wheelLo;
+    const { J, im } = this.m[id], s = Math.sin(yaw), k = Math.cos(yaw), hi = d < this.near, far = d > this.mid; EL.set([k, 0, -s, 0, 0, 1, 0, 0, s, 0, k, 0, x, y, z, 1]); if (pose) EL.set(pose.elements);
+    if (!pose && this.sh.count < 700 && d < this.reach * .7) { const w = J.W * 2 + .75, l = J.F - J.B + .7, m = (J.F + J.B) / 2; E2.set([k * w, 0, -s * w, 0, 0, 1, 0, 0, s * l, 0, k * l, 0, x + s * m, y + .022, z + k * m, 1]); this.sh.instanceMatrix.array.set(E2, this.sh.count++ * 16); }
+    if (far) { this.put(im.far, EL, c, br, dent); return; }
+    this.put(hi ? im.body : im.bodyLo, EL, c, br, dent); const wo = J.W - J.tw / 2 - .03, wm = hi ? im.wheel : im.wheelLo;
     for (const sx of [1, -1]) for (const sz of [1, -1]) { // car yaw * hub offset * steering * (mirror for the right side) * rolling
-      const a = yaw + (sz > 0 ? steer : 0) + (sx < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), t = sx * spin, ct = Math.cos(t), st = Math.sin(t), ox = sx * wo, oz = sz * J.wb / 2;
-      E2.set([ca, 0, -sa, 0, sa * st, ct, ca * st, 0, sa * ct, -st, ca * ct, 0, x + k * ox + s * oz, y + J.r, z - s * ox + k * oz, 1]); this.put(wm, E2, c, br);
+      const a = (pose ? 0 : yaw) + (sz > 0 ? steer : 0) + (sx < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), t = sx * spin, ct = Math.cos(t), st = Math.sin(t), ox = sx * wo, oz = sz * J.wb / 2;
+      E2.set([ca, 0, -sa, 0, sa * st, ct, ca * st, 0, sa * ct, -st, ca * ct, 0, x + k * ox + s * oz, y + J.r, z - s * ox + k * oz, 1]); if (pose) { E2[12] = ox; E2[13] = J.r; E2[14] = oz; PM.multiplyMatrices(pose, WM.fromArray(E2)); E2.set(PM.elements); } this.put(wm, E2, c, br);
     }
   }
-  end() { for (const k in this.m) for (const j in this.m[k].im) { const o = this.m[k].im[j]; o.visible = o.count > 0; if (!o.count) continue; o.instanceMatrix.clearUpdateRanges(); o.instanceMatrix.addUpdateRange(0, o.count * 16); o.instanceColor.clearUpdateRanges(); o.instanceColor.addUpdateRange(0, o.count * 3); o.br.clearUpdateRanges(); o.br.addUpdateRange(0, o.count); o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = o.br.needsUpdate = true; } this.sh.instanceMatrix.needsUpdate = true; this.sh.visible = this.sh.count > 0; }
+  end() { for (const k in this.m) for (const j in this.m[k].im) { const o = this.m[k].im[j]; o.visible = o.count > 0; if (!o.count) continue; o.instanceMatrix.clearUpdateRanges(); o.instanceMatrix.addUpdateRange(0, o.count * 16); o.instanceColor.clearUpdateRanges(); o.instanceColor.addUpdateRange(0, o.count * 3); o.br.clearUpdateRanges(); o.br.addUpdateRange(0, o.count); o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = o.br.needsUpdate = true; if (o.dirty) { o.dn.needsUpdate = true; o.dirty = false; } } this.sh.instanceMatrix.needsUpdate = true; this.sh.visible = this.sh.count > 0; }
 }
-const EL = new Float32Array(16), E2 = new Float32Array(16);
+const PM = new THREE.Matrix4(), WM = new THREE.Matrix4(), EL = new Float32Array(16), E2 = new Float32Array(16);
 
+export const MASS = { damas: 830, cobalt: 1120, gentra: 1170, malibu: 1540, k5: 1500, han: 2170, song: 1720, seal: 1980 };
 // Cars left at the kerb and in car parks. They only move when something hits them.
 const PCOL = ['#c2c2be', '#c2c2be', '#c6c6c1', '#bdbcb5', '#8f9497', '#5f656a', '#17191c', '#17191c', '#2c3238', '#7d1512', '#143a78', '#a08f70', '#23483a', '#4b2320'].map(c => new THREE.Color(c)), LIN = PCOL.map(c => [c.r, c.g, c.b]);
 const MIX = [['cobalt', .28], ['gentra', .53], ['damas', .65], ['malibu', .76], ['k5', .84], ['song', .92], ['han', .96], ['seal', 1.01]];
@@ -80,7 +85,7 @@ export class Parked {
   add(t) {
     this.g.tag = this.b.tag = t.key; for (const [x, , z, yaw] of t.parked) {
       const r = Math.abs(Math.sin(x * 91.7 + z) * 43758.5) % 1, r2 = Math.abs(Math.sin(z * 37.1 + x) * 24634.6) % 1, id = pick(r), m = this.J[id];
-      const c = { x, z, y: this.W.height(x, z), yaw: yaw + (r2 - .5) * .07, id, c: colour(id, r2), vx: 0, vz: 0, spin: 0, still: 1, hw: m.W - .02, hl: (m.F - m.B) / 2, mass: { damas: 830, cobalt: 1120, gentra: 1170, malibu: 1540, k5: 1500, han: 2170, song: 1720, seal: 1980 }[id], onHit: q => this.act.add(q) };
+      const c = { x, z, y: this.W.height(x, z), yaw: yaw + (r2 - .5) * .07, id, c: colour(id, r2), vx: 0, vz: 0, spin: 0, still: 1, J: m, hw: m.W - .02, hl: (m.F - m.B) / 2, mass: MASS[id], onHit: q => this.act.add(q) };
       this.reg(c); this.b.add(x, z, x, z, c);
     }
     this.g.tag = this.b.tag = null;
@@ -88,25 +93,7 @@ export class Parked {
   reg(c) { this.g.add(c.x - 3.4, c.z - 3.4, c.x + 3.4, c.z + 3.4, c); }
   clear(x, z, r) { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of this.g.at(x + i * 6, z + j * 6) ?? []) if (Math.hypot(c.x - x, c.z - z) < r) c.gone = 1; }
   update(dt) { // locked wheels scrub the speed off quickly
-    for (const c of this.act) { const v = Math.hypot(c.vx, c.vz), k = Math.max(0, 1 - 6.2 * dt / (v || 1)); c.x += c.vx * dt; c.z += c.vz * dt; c.yaw += c.spin * dt; c.vx *= k; c.vz *= k; c.spin *= Math.max(0, 1 - 4 * dt); if (v < .05 && Math.abs(c.spin) < .03) { c.vx = c.vz = c.spin = 0; this.act.delete(c); this.g.tag = c.T; this.reg(c); this.g.tag = null; } }
+    for (const c of this.act) { if (c.tum) { if (c.tum.done) { this.act.delete(c); this.g.tag = c.T; this.reg(c); this.g.tag = null; } continue; } const v = Math.hypot(c.vx, c.vz), k = Math.max(0, 1 - 6.2 * dt / (v || 1)); c.x += c.vx * dt; c.z += c.vz * dt; c.yaw += c.spin * dt; c.vx *= k; c.vz *= k; c.spin *= Math.max(0, 1 - 4 * dt); if (v < .05 && Math.abs(c.spin) < .03) { c.vx = c.vz = c.spin = 0; this.act.delete(c); this.g.tag = c.T; this.reg(c); this.g.tag = null; } }
   }
-  draw(F) { const R = F.reach, p = F.cam, N = F.parkedNear = []; for (let i = Math.floor((p.x - R) / 60); i <= (p.x + R) / 60; i++) for (let j = Math.floor((p.z - R) / 60); j <= (p.z + R) / 60; j++) for (const c of this.b.cell(i, j) ?? []) if (!c.gone) { if (Math.abs(c.x - p.x) < 20 && Math.abs(c.z - p.z) < 20) N.push(c); F.add(c.id, c.x, c.y, c.z, c.yaw, c.c, -1); } }
-}
-
-// Name plates floating over nearby cars
-export class Tags {
-  constructor(scene, models) {
-    this.t = {}; this.s = []; this.on = true;
-    for (const J of models) { const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '700 46px Overpass, Arial, sans-serif'; const w = Math.min(500, g.measureText(J.name).width + 52); g.fillStyle = '#0b4ea2'; g.beginPath(); g.roundRect(256 - w / 2, 8, w, 80, 18); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(J.name, 256, 52); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.t[J.id] = { t, h: J.H }; }
-    for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, sizeAttenuation: false })); s.visible = false; s.renderOrder = 9; scene.add(s); this.s.push(s); }
-  }
-  update(cam, traffic, F) { // nearest moving cars first, then the closest parked ones
-    let n = 0; if (this.on) {
-      const p = cam.position, d = c => Math.hypot(c.x - p.x, c.z - p.z), see = c => { F.S.center.set(c.x, 1.6, c.z); return F.F.intersectsSphere(F.S); };
-      const a = traffic.cars.filter(c => c.on && d(c) < 65 && see(c)).sort((q, w) => d(q) - d(w)).slice(0, 6), b = (F.parkedNear ?? []).filter(c => d(c) < 20 && see(c)).sort((q, w) => d(q) - d(w)).slice(0, 3);
-      const k = 158 * 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight; // readable text on small screens too
-      for (const c of [...a, ...b]) { const s = this.s[n++], t = this.t[c.id], r = d(c), z = k * Math.max(.62, Math.min(1.05, 16 / r)); if (s.material.map !== t.t) { s.material.map = t.t; s.material.needsUpdate = true; } s.position.set(c.x, (c.y || 0) + t.h + .42 + r * .006, c.z); s.scale.set(z, z * 96 / 512, 1); s.material.opacity = Math.min(1, (65 - r) / 15) * .95; }
-    }
-    this.s.forEach((s, i) => { s.visible = i < n; });
-  }
+  draw(F) { const R = F.reach, p = F.cam, N = F.parkedNear = []; for (let i = Math.floor((p.x - R) / 60); i <= (p.x + R) / 60; i++) for (let j = Math.floor((p.z - R) / 60); j <= (p.z + R) / 60; j++) for (const c of this.b.cell(i, j) ?? []) if (!c.gone) { if (Math.abs(c.x - p.x) < 20 && Math.abs(c.z - p.z) < 20) N.push(c); F.add(c.id, c.x, c.y, c.z, c.yaw, c.c, -1, 0, 0, c.dent, c.pose); } }
 }

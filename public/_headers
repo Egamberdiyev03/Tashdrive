@@ -2,6 +2,10 @@
   Cache-Control: public, max-age=86400
 /vendor/*
   Cache-Control: public, max-age=86400
+/sky/*
+  Cache-Control: public, max-age=86400
+/people/*
+  Cache-Control: public, max-age=86400
 /tex/*
   Cache-Control: public, max-age=86400
 /*

@@ -54,7 +54,7 @@ def one(a):
         t=t.filter(m)
         if len(t):res.append(t)
     return res
-for th,ty in[('transportation','segment'),('divisions','division_area'),('buildings','building'),('buildings','building_part'),('base','land_use'),('base','water'),('base','land'),('base','infrastructure'),('transportation','connector')]:
+for th,ty in [('places','place')] if 'place' in sys.argv else [('transportation','segment'),('divisions','division_area'),('buildings','building'),('buildings','building_part'),('base','land_use'),('base','water'),('base','land'),('base','infrastructure'),('transportation','connector')]:
     fs=ls(f'release/2026-12-16.0/theme={th}/type={ty}/')
     with ThreadPoolExecutor(16) as ex: r=[t for l in ex.map(one,fs) for t in l]
     if r:

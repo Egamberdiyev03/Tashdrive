@@ -30,6 +30,13 @@ export class Sound {
     const c = this.c; if (!c || v < .8) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), a = Math.min(1, v / 12); s.buffer = this.nb; f.type = 'lowpass'; f.frequency.value = 350 + a * 1800;
     g.gain.setValueAtTime(a, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .16 + a * .3); s.connect(f); f.connect(g); g.connect(this.out); s.start(0, Math.random(), .6);
   }
+  step(run) { // a shoe on the pavement: a dull thud and a little grit
+    const c = this.c; if (!c) return; const t = c.currentTime; for (const [f, a, l] of [[150 + Math.random() * 40, .3 + run * .3, .07], [2300 + Math.random() * 900, .035 + run * .04, .05]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 1.1; g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(.001, t + l); s.connect(b); b.connect(g); g.connect(this.out); s.start(t, Math.random(), l + .03); }
+  }
+  crash(v) { // sheet metal, then glass
+    const c = this.c; if (!c || v < 4) return; const t = c.currentTime, a = Math.min(1, v / 18), hit = (at, f, q, g0, len) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(g0, at); g.gain.exponentialRampToValueAtTime(.001, at + len); s.connect(b); b.connect(g); g.connect(this.out); s.start(at, Math.random(), len + .05); };
+    hit(t, 130, .8, a * 1.6, .35); for (let i = 0; i < 4; i++) hit(t + i * .035 + Math.random() * .03, 420 + Math.random() * 900, 3, a * .9, .12 + Math.random() * .2); if (v > 7) for (let i = 0; i < 9; i++) hit(t + .06 + Math.random() * .5, 3200 + Math.random() * 5200, 14, a * .5, .05 + Math.random() * .12);
+  }
   horn(on) {
     const c = this.c; if (!c) return; if (on && !this.h) { const g = c.createGain(); g.gain.value = .16; g.connect(this.out); this.h = [g, ...[415, 520].map(f => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(g); o.start(); return o; })]; }
     else if (!on && this.h) { this.h[0].gain.setTargetAtTime(0, c.currentTime, .02); this.h.slice(1).forEach(o => o.stop(c.currentTime + .15)); this.h = null; }

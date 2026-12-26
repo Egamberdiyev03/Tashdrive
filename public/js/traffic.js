@@ -1,16 +1,17 @@
 // Ambient traffic: road cars that follow the mapped road graph, keep their distance and stop at red lights.
 import * as THREE from 'three';
-import { pick, colour } from './carmodel.js';
+import { pick, colour, MASS } from './carmodel.js';
+import { clean } from './crash.js';
 
 const ALL = 44, GUESTS = 8; // the same number of cars on every device, so that index i is the same car for friends
 export class Traffic {
   constructor(scene, world, n, fleet, glow) {
-    this.w = world; this.n = n; this.cars = []; this.friends = []; this.lead = null; this.F = fleet;
+    this.w = world; this.n = n; this.cars = []; this.friends = []; this.also = []; this.lead = null; this.F = fleet;
     // lamp glare at night: two white dots in front, two red behind
     const g = new THREE.BufferGeometry(); this.gp = new Float32Array((ALL + GUESTS) * 12); this.gc = new Float32Array((ALL + GUESTS) * 12); g.setAttribute('position', new THREE.BufferAttribute(this.gp, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.gc, 3));
     this.gl = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, size: 1.15, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.gl.frustumCulled = false; scene.add(this.gl);
     this.E = new Map(); this.out = new Map(); this.main = []; this.px = 1e9;
-    for (let i = 0; i < ALL; i++) { const id = pick((i * .381966 + .1) % 1), J = fleet.m[id].J; this.cars.push({ i, id, c: colour(id, (i * .618) % 1), J, hw: J.W - .02, hl: (J.F - J.B) / 2, x: 0, y: 0, z: 1e5, yaw: 0, v: 0, vx: 0, vz: 0, stun: 0, on: false, wait: 0, rot: 0, st: 0 }); }
+    for (let i = 0; i < ALL; i++) { const id = pick((i * .381966 + .1) % 1), J = fleet.m[id].J; this.cars.push({ i, id, c: colour(id, (i * .618) % 1), J, mass: MASS[id], hw: J.W - .02, hl: (J.F - J.B) / 2, x: 0, y: 0, z: 1e5, yaw: 0, v: 0, vx: 0, vz: 0, stun: 0, on: false, wait: 0, rot: 0, st: 0 }); }
     this.guests([]);
   }
   guests(l) { this.friends = l; this.w.movers = [...this.cars, ...l]; }
@@ -66,18 +67,19 @@ export class Traffic {
       if (d > 300 || d < (first ? 28 : 130)) continue;
       if (this.friends.some(o => Math.hypot(o.x - p[0], o.z - p[1]) < 45)) continue;
       if (this.cars.some(o => o !== c && o.on && Math.hypot(o.x - p[0], o.z - p[1]) < 11)) continue;
-      Object.assign(c, { on: true, e, s, r, x: p[0], z: p[1], yaw: Math.atan2(p[2], p[3]), v: 8, nx: null, stun: 0, wait: 0, max: (e.c === 'p' ? 14 : 11) + Math.random() * 5 }); return;
+      clean(c); Object.assign(c, { on: true, e, s, r, x: p[0], z: p[1], yaw: Math.atan2(p[2], p[3]), v: 8, nx: null, stun: 0, wait: 0, max: (e.c === 'p' ? 14 : 11) + Math.random() * 5 }); return;
     }
   }
   update(dt, P, first) {
     this.roam(P); if (this.lead) { this.led = 1; this.follow(this.lead, dt); return; } if (this.led) { this.led = 0; for (const c of this.cars) if (c.on) this.adopt(c); }
     for (const c of this.cars) {
       if (c.i >= this.n && !c.on) continue; if (c.on && this.friends.length) this.shove(c);
-      if (!c.on || Math.hypot(c.x - P.x, c.z - P.z) > 340 || c.wait > 25 && Math.hypot(c.x - P.x, c.z - P.z) > 60) { c.on = false; c.z = 1e5; if (c.i < this.n) this.spawn(c, P, first); if (!c.on) continue; }
+      if (!c.on || Math.hypot(c.x - P.x, c.z - P.z) > 340 || (c.wait > 25 || c.rest > 20) && Math.hypot(c.x - P.x, c.z - P.z) > 60) { c.on = false; c.z = 1e5; if (c.i < this.n) this.spawn(c, P, first); if (!c.on) continue; }
+      if (c.tum) { c.br = 0; continue; }
       let want = c.max; const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
       if (c.stun > 0) { c.stun -= dt; this.slide(c, dt); continue; }
       // obstacles in the lane ahead
-      const look = 7 + c.v * 1.5; for (const o of [P, ...this.friends, ...this.cars]) { if (o === c || o.on === false) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; if (f < 0 || f > look + 3) continue; const l = Math.abs(dx * cs - dz * sn); if (l < 1.9 + f * .02) want = Math.min(want, Math.max(0, (f - 6.6) * .75)); }
+      const look = 7 + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.cars]) { if (o === c || o.on === false) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; if (f < 0 || f > look + 3) continue; const l = Math.abs(dx * cs - dz * sn); if (l < 1.9 + f * .02) want = Math.min(want, Math.max(0, (f - 6.6) * .75)); }
       for (const g of this.w.signals) { const dx = g.x - c.x, dz = g.z - c.z; if (g.hx * sn + g.hz * cs < .8 || Math.abs(dx) > 40 || Math.abs(dz) > 40) continue; const f = dx * sn + dz * cs, l = dx * cs - dz * sn; if (f > 3 && f < 34 && l < 2 && l > -15 && this.w.stop(g.g)) want = Math.min(want, Math.max(0, (f - 7) * .6)); }
       // advance along the route and steer towards a point ahead
       c.s += c.v * dt; c.nx ??= this.next(c.e);
@@ -95,7 +97,7 @@ export class Traffic {
   draw() {
     const on = this.w.night.value > .2, p = this.gp, q = this.gc, C = this.F.cam; this.gl.visible = on; q.fill(0);
     const R = this.F.reach; for (const c of [...this.cars, ...this.friends]) {
-      if (!c.on) continue; if (c.friend) { c.i = ALL + c.slot; this.F.reach = Math.max(R, 420); } if (this.F.m[c.id]) this.F.add(c.id, c.x, c.friend ? c.y : 0, c.z, c.yaw, c.c, c.br ? 1 : 0, c.rot, c.st); this.F.reach = R; if (!on || c.friend && !c.lights) continue;
+      if (!c.on) continue; if (c.friend) { c.i = ALL + c.slot; this.F.reach = Math.max(R, 420); } if (this.F.m[c.id]) this.F.add(c.id, c.x, c.friend ? c.y : 0, c.z, c.yaw, c.c, c.br ? 1 : 0, c.rot, c.st, c.dent, c.pose); this.F.reach = R; if (!on || c.tum || c.friend && !c.lights) continue;
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), J = c.J, dx = C.x - c.x, dz = C.z - c.z, D = Math.hypot(dx, dz) || 1, f = (dx * s + dz * k) / D, near = Math.max(0, Math.min(1, (D - 5) / 14));
       for (let i = 0; i < 4; i++) { const w = (i % 2 ? 1 : -1) * J.W * .7, l = i < 2 ? J.F + .05 : J.B - .05, o = (c.i * 4 + i) * 3, a = i < 2 ? Math.max(0, f) ** 2 * .6 * near : Math.max(0, -f) * (c.br ? .5 : .2) * near; p[o] = c.x + k * w + s * l; p[o + 1] = i < 2 ? .7 : .88; p[o + 2] = c.z - s * w + k * l; q[o] = a; q[o + 1] = a * (i < 2 ? .9 : .06); q[o + 2] = a * (i < 2 ? .74 : .04); }
     }
