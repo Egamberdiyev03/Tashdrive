@@ -60,17 +60,18 @@ export function crumple(geo, p, n, depth, reach) {
   if (!any) return 0; const S = new Float32Array(c * 3); // fresh normals where the sheet moved
   for (let t = 0; t < ix.length; t += 3) { const a = ix[t], b = ix[t + 1], d = ix[t + 2]; if (!(hit[a] | hit[b] | hit[d])) continue; const x = a * 3, y = b * 3, z = d * 3, ux = P[y] - P[x], uy = P[y + 1] - P[x + 1], uz = P[y + 2] - P[x + 2], vx = P[z] - P[x], vy = P[z + 1] - P[x + 1], vz = P[z + 2] - P[x + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const q of [x, y, z]) { S[q] += nx; S[q + 1] += ny; S[q + 2] += nz; } }
   for (let i = 0, k = 0; i < c; i++, k += 3) { if (!hit[i]) continue; const l = Math.hypot(S[k], S[k + 1], S[k + 2]); if (l < 1e-12) continue; const w = Math.min(1, moved[i] / .05), sg = S[k] * Na[k] + S[k + 1] * Na[k + 1] + S[k + 2] * Na[k + 2] < -.2 * l ? -1 : 1, x = Na[k] * (1 - w) + S[k] / l * w * sg, y = Na[k + 1] * (1 - w) + S[k + 1] / l * w * sg, z = Na[k + 2] * (1 - w) + S[k + 2] / l * w * sg, m = Math.hypot(x, y, z) || 1; Na[k] = x / m; Na[k + 1] = y / m; Na[k + 2] = z / m; }
+  for (let i = 0; i < c; i++) if (hit[i]) { let e = i; for (let j = i + 1; j < c && j - e < 400; j++) if (hit[j]) e = j; for (const a of [A, nr]) a.addUpdateRange(i * 3, (e - i + 1) * 3); i = e; } // only what moved goes to the graphics chip again
   A.needsUpdate = nr.needsUpdate = true; return any;
 }
 /** The player's bodywork: remembers its first shape so that it can be repaired. */
 export class Shell {
-  constructor(geos, dz, glass) { this.g = geos.filter(Boolean); this.dz = dz; this.o = this.g.map(g => null); this.total = 0; this.front = 0; this.crack = []; this.glass = glass; if (glass) cracked(glass, this.u = { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }); }
+  constructor(geos, dz, glass) { this.g = geos.filter(Boolean); this.dz = dz; this.o = this.g.map(g => (g.userData.mv = new Float32Array(g.attributes.position.count), [g.attributes.position.array.slice(), g.attributes.normal.array.slice()])); /* kept from the start, so that the first blow costs no more than the next */ this.total = 0; this.front = 0; this.crack = []; this.glass = glass; if (glass) cracked(glass, this.u = { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }); }
   hit(p, n, speed, reach) { // p, n in the car's frame (centre of mass on the ground)
     const depth = clamp((speed - 1.6) * .025, 0, .5) * (Math.abs(n[1]) > .7 ? .55 : 1); if (depth < .012) return 0; const q = [p[0], p[1], p[2] - this.dz];
     this.g.forEach((g, i) => { this.o[i] ??= [g.attributes.position.array.slice(), g.attributes.normal.array.slice()]; crumple(g, q, n, depth, reach); }); this.total += depth; if (n[2] < -.5) this.front += depth;
     if (this.u && speed > 5) { const k = this.crack.length % 4; this.crack.push(1); this.u.value[k].set(q[0], Math.max(1, q[1]), q[2] + n[2] * .9, Math.min(1, speed / 14)); } return depth;
   }
-  repair() { this.g.forEach((g, i) => { const o = this.o[i]; if (!o) return; g.attributes.position.array.set(o[0]); g.attributes.normal.array.set(o[1]); g.userData.mv?.fill(0); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }); this.total = this.front = 0; this.crack.length = 0; this.u?.value.forEach(v => v.set(0, 0, 0, 0)); }
+  repair() { this.g.forEach((g, i) => { const o = this.o[i]; if (!o) return; g.attributes.position.array.set(o[0]); g.attributes.normal.array.set(o[1]); g.userData.mv?.fill(0); g.attributes.position.clearUpdateRanges(); g.attributes.normal.clearUpdateRanges(); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }); this.total = this.front = 0; this.crack.length = 0; this.u?.value.forEach(v => v.set(0, 0, 0, 0)); }
 }
 function cracked(m, u) { // a web of white lines spreading from each blow
   m.onBeforeCompile = s => {
@@ -147,7 +148,7 @@ export class Wrecks {
   constructor(W, bits) { this.W = W; this.b = bits; this.l = new Set(); }
   /** m was pushed by dv along (nx, nz) at (px, pz) */
   blow(m, nx, nz, dv, px, pz, rel) {
-    if (m.bus) return; // too heavy to throw
+    if (m.bus || m.city) return; // too heavy to throw
     const s = Math.sin(m.yaw), c = Math.cos(m.yaw), nl = nx * c - nz * s, nf = nx * s + nz * c; if (rel > 2.2) zone(m.dent ??= [0, 0, 0, 0], nl, nf, clamp((rel - 1.5) * .055, 0, .8)); if (m.tum || m.friend || this.W.guest?.()) return; const J = m.J ?? m; if (!J.W) return;
     const L = launch(nl, nf, dv, clamp(m.spin || 0, -3, 3), J.H > 1.6 ? 1.25 : 1); if (!L) return; const q = (m.mass ?? 1150) / 1520, F = J.F, B = J.B, wb = J.wb;
     m.tum = new Tumble({ W: J.W, F, B, H: J.H, h: J.H > 1.6 ? .64 : .54, m: m.mass ?? 1150, Ip: 2300 * q, Iz: 1950 * q, Ir: 620 * q, tr: J.W - .13, za: wb / 2, zb: -wb / 2 }, this.W, m.x, m.z, m.yaw, m.vx, L.vy, m.vz, L.ox, L.oy, L.oz); m.tum.self = m; m.pose = new THREE.Matrix4(); m.rest = 0; this.l.add(m);

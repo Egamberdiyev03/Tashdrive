@@ -74,6 +74,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `public/js/landmarks2.js`: Tashkent City, teleminora, Amir Temur maydoni, Hotel Uzbekistan, muzey, Magic City qasri, Anhor yulduzi charxpalagi, IT Park, Raqamli texnologiyalar vazirligi.
 - `public/js/i18n.js`: o'yin tillari (UZ, RU, EN); kalit o'zbekcha gapning o'zi, yangi matnlar shu ro'yxatga qo'shiladi.
 - `python3 data/city.py changed 0/1`, keyin `index`: yo'l ustidagi uylarni olib tashlaydi (`clearways`) va shu katakchalarni qayta yasaydi.
+- `public/js/buses.js`: ikki Yutong modeli (elektr va gaz), kod bilan chizilgan; `public/js/traffic.js` da `city` avtobuslari katta ko'chalarning o'ng qatorida yuradi va bekatda to'xtaydi.
 - `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
 
 ## Litsenziyalar

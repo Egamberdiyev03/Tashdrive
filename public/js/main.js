@@ -40,7 +40,7 @@ const Q = { ...PRESET[level] ?? PRESET.orta };
 
 /* ---------- renderer ---------- */
 const canvas = $('#view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !Q.post, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 Q.renderer = renderer;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -84,7 +84,7 @@ function setTime(k) {
   bgRT?.dispose(); envRT?.dispose(); bgRT = rt; envRT = e; skyMesh.visible = k !== 'tun';
   scene.background = k === 'tun' ? rt.texture : null; scene.environment = e.texture; scene.environmentIntensity = T.env; scene.fog = new THREE.FogExp2(T.fog, T.dens); haze(dir, T.glow[0], T.glow[1]); renderer.shadowMap.needsUpdate = true;
   sun.color.set(T.sunC); sun.intensity = T.sun; hemi.intensity = T.hemi; renderer.toneMappingExposure = T.exp;
-  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); spots?.light(T.night); if (W) W.leafGlow.value = { kun: .62, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lights.beam(T.night > 0 ? lights.mode || 1 : 0); applyLights(); carEnv?.(); put($('#time'), T.name); store.set('time', k);
+  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); spots?.light(T.night); if (W) W.leafGlow.value = { kun: .62, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lights.beam(T.night > 0 ? lights.mode || 1 : 0); applyLights(); lampLights.forEach(l => { l.visible = T.night > .2; }); carEnv?.(); put($('#time'), T.name); store.set('time', k);
 }
 
 /* ---------- the player's car ---------- */
@@ -145,13 +145,14 @@ async function setCar(id) {
 }
 function showCar(wait) { const S = CARS[model]; put($('#carname'), S.name); const n = parseInt(S.info); if (wait) put($('#carinfo'), 'Yuklanmoqda'); else put($('#carinfo'), S.info.replace(n, '{n}'), { n }); }
 carEnv = () => { // reflections that contain the real skyline around the start point
-  if (!W) return; const rt = (renderer.shadowMap.needsUpdate = true, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })), cc = new THREE.CubeCamera(.5, 3000, rt); cc.position.set(car.x, 1.4, car.z); root.visible = false; W.view = null; W.dyn.forEach(f => f(cc.position, 0)); W.camPos.value.copy(cc.position); const tm = renderer.toneMapping; renderer.toneMapping = 0; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); renderer.toneMapping = tm;
-  const e = pm.fromCubemap(rt.texture), k = TIMES[time].env * 1.5; rt.dispose(); root.visible = true; carEnv.rt?.dispose(); carEnv.rt = e; rig?.env(e.texture, k); fleet?.envMap(e.texture, k);
+  if (!W) return; const rt = (renderer.shadowMap.needsUpdate = true, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })), cc = new THREE.CubeCamera(.5, 3000, rt); cc.position.set(car.x, 1.4, car.z); const off = [...root.children, ...body.children].filter(o => o.visible && o !== body && o !== beam && o !== beam.target), lit = beam.intensity; off.forEach(o => { o.visible = false; }); beam.intensity = 0; // the car hides, its lamp stays: another number of lights would rebuild every shader
+  W.view = null; W.dyn.forEach(f => f(cc.position, 0)); W.camPos.value.copy(cc.position); const tm = renderer.toneMapping; renderer.toneMapping = 0; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); renderer.toneMapping = tm;
+  const e = pm.fromCubemap(rt.texture), k = TIMES[time].env * 1.5; rt.dispose(); off.forEach(o => { o.visible = true; }); beam.intensity = lit; carEnv.rt?.dispose(); carEnv.rt = e; rig?.env(e.texture, k); fleet?.envMap(e.texture, k);
 };
 function setPaint(i) { store.set('paint2', i); rig?.paint(PAINT[i]); document.querySelectorAll('#paint button').forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }
 const lights = new Lights(up => { if (cam === 1 && playing && !muted) snd.tick(up); }), signals = new Signals(scene, innerHeight);
 const BEAM = [null, [330, 70, .6, .95, 1.15, 14], [620, 260, .36, .85, .7, 70]]; // low beam: wide, near, dipped to the road; high beam: narrower, far, level
-function applyLights() { const b = BEAM[lights.mode]; lightsOn = !!b; beam.intensity = b ? b[0] : 0; beam.visible = lightsOn; if (b) { [, beam.distance, beam.angle, beam.penumbra, beam.decay] = b; beam.target.position.set(0, lights.mode === 1 ? -.35 : .1, b[5]); } }
+function applyLights() { const b = BEAM[lights.mode]; lightsOn = !!b; beam.intensity = b ? b[0] : 0; beam.visible = TIMES[time].night > 0; if (b) { [, beam.distance, beam.angle, beam.penumbra, beam.decay] = b; beam.target.position.set(0, lights.mode === 1 ? -.35 : .1, b[5]); } }
 
 /* ---------- in the car or on foot ---------- */
 let spots = null, people, crowd, foot = null, blend = 0; const own = { player: 1 }, from = { p: new V3(), q: new THREE.Quaternion() };
@@ -307,7 +308,7 @@ const crosses = (ax, az, bx, bz, s) => { const o = (px, pz, qx, qz, rx, rz) => (
 let race = null, net, mates, horning = false, mateT = 0, car, traffic, input, bloom, ao, playing = false, muted = false, clock = 0, last = 0, hudT = 0; const snd = new Sound(), lampLights = [];
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer?.setPixelRatio(ratio); composer?.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); smoke.u.h.value = signals.u.h.value = h * ratio; if (fire) fire.u.h.value = h * ratio; }
 const VW = new V3(), carShadow = () => root.traverse(o => { if (o.isMesh) { o.userData.sh ??= o.castShadow; o.castShadow = o.userData.sh && pace.s.sh < 2; } }); // while shadows skip frames, moving cars keep only the soft one below them
-function settle(s) { ratio = s.ratio; if (ao) ao.enabled = s.ao !== 0; if (bloom) bloom.enabled = s.post !== 0; if (crowd) crowd.far = .45 + .55 * s.near; W.treeNear.value = Q.treeNear * s.near; fleet.detail(s.near, s.reach, s.sh < 2); pace ??= { s }; pace.s = s; carShadow(); renderer.shadowMap.needsUpdate = true; resize(); }
+function settle(s) { ratio = s.ratio; if (ao) ao.enabled = s.ao !== 0; if (crowd) crowd.far = .45 + .55 * s.near; W.treeNear.value = Q.treeNear * s.near; fleet.detail(s.near, s.reach, s.sh < 2); traffic?.buses.detail(s.sh < 2); pace ??= { s }; pace.s = s; carShadow(); renderer.shadowMap.needsUpdate = true; resize(); }
 const gearName = () => (car.reverse ? 'R' : Math.abs(car.speed) < .3 && car.thr < .05 ? 'N' : car.S.ev ? 'D' : car.gear);
 const TM = new THREE.Matrix4(), TS = new V3();
 function place() {
@@ -332,7 +333,7 @@ export function tick(dt, draw = true) {
   if (lampLights.length) { const p = []; if (TIMES[time].night > .2) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of W.lampGrid.at(P.x + i * 40, P.z + j * 40) ?? []) p.push([Math.hypot(q[0] - P.x - Math.sin(P.yaw) * 14, q[1] - P.z - Math.cos(P.yaw) * 14), q]); p.sort((a, b) => a[0] - b[0]); lampLights.forEach((l, i) => { l.visible = TIMES[time].night > .2; if (!p[i]) { l.intensity = 0; return; } l.position.set(p[i][1][0], 8.8, p[i][1][1]); l.intensity = 210 * TIMES[time].night; }); }
   snd.update(car, cam === 1, playing && !F && !muted && !document.hidden);
   hudT -= dt; if (hudT < 0 && playing) { hudT = .05; $('#kmh').textContent = Math.round(Math.abs(car.speed) * 3.6); $('#gear').textContent = gearName(); $('#rpm').style.transform = `scaleX(${Math.min(1, car.S.ev ? car.thr : car.rpm / car.S.red)})`; { const h = $('#hp'), k = car.harm > .004; if (h.hidden === k) h.hidden = !k; if (k) { h.firstChild.style.width = Math.round((1 - car.harm) * 100) + '%'; h.className = 'bar ' + (car.harm > .6 ? 'bad' : car.harm > .3 ? 'mid' : ''); } } $('#rpm').classList.toggle('red', !car.S.ev && car.rpm > car.S.red * .93); walkButton(); drawMap(); if ((tick.n = (tick.n | 0) + 1) % 8 === 0) { const n = nearest(P.x, P.z, r => r.n); if (n && n.d < (F ? 30 : 14)) $('#street').textContent = n.r.n; const sp = spots?.near(P.x, P.z, F)?.[0] ?? ''; if ($('#near').textContent !== sp) $('#near').textContent = sp; if (tick.n % 80 === 0) store.set('at', [P.x, P.z].map(Math.round).join()); } }
-  if (draw) composer ? composer.render(dt) : renderer.render(scene, camera);
+  if (draw) composer && pace?.s.post !== 0 ? composer.render(dt) : renderer.render(scene, camera); // on the low steps straight to the screen, smoothed by the canvas itself
 }
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; if (document.hidden || !(raw > 0)) return; const dt = Math.min(raw, .05); tick(dt);
@@ -379,7 +380,9 @@ async function boot() {
   document.querySelectorAll('#times button').forEach(b => b.onclick = () => { setTime(b.dataset.t); syncTime(); });
   document.querySelectorAll('#sens button').forEach(b => { const s = () => document.querySelectorAll('#sens button').forEach(q => q.setAttribute('aria-pressed', q.dataset.s === sens)); b.onclick = () => { sens = b.dataset.s; store.set('sens', sens); s(); }; s(); });
   document.querySelectorAll('#gfx button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.g === level); b.onclick = () => { if (b.dataset.g !== level) { store.set('gfx', b.dataset.g); location.reload(); } }; });
-  if (composer) renderer.setRenderTarget(composer.renderTarget1); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 9000))]); } catch {} renderer.setRenderTarget(null); scene.remove(W.warm);
+  tick(.016, false); // the lamps of this hour are on before the shaders are built, so nothing is built twice
+  if (composer) renderer.setRenderTarget(composer.renderTarget1); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 9000))]); } catch {} renderer.setRenderTarget(null);
+  W.warm.visible = true; W.warm.position.set(car.x, .2, car.z); W.warm.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } }); tick(.016); scene.remove(W.warm); // one real frame with every landmark material: textures and shadow shaders are ready before the drive
   bar.style.width = '100%'; document.body.classList.add('ready'); $('#go').focus();
   $('#go').onclick = () => { snd.start(); playing = true; document.body.classList.add('play'); camYaw = car.yaw; canvas.focus(); if (touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } };
   if (forced.manual) { window.game = { get race() { return race; }, get rig() { return rig; }, fire, explode, me, bits, wrecks, root, spots, get plan() { return plan; }, crowd, foot, people, stepOut, stepIn, get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
