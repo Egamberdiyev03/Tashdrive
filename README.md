@@ -41,7 +41,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 `python3 city/fetch.py` (Overture Maps), keyin `python3 data/city.py prep`, `tiles`, `index`. Natija: `site/city.json` va `site/city/*.json` (2 km fayl, ichida 500 m bo'laklar). Brauzerda `js/tiles.js` o'qiydi, `js/world.js` yurish davomida quradi.
 
 ### Sketchfab modellari
-`node data/import.mjs malibu gentra han song seal` yuklab olingan glTF fayllarni (`up/`, repozitoriyda yo'q) `site/cars/<id>.json` va faqat o'yinchining mashinasi uchun `<id>_hi.json` ga aylantiradi. Materiallar ro'yxati `data/cars/imports.mjs` da.
+`node data/import.mjs malibu gentra han song seal damas cobalt k5` yuklab olingan glTF fayllarni (`up/`, repozitoriyda yo'q) `site/cars/<id>.json` va faqat o'yinchining mashinasi uchun `<id>_hi.json` ga aylantiradi. Materiallar ro'yxati `data/cars/imports.mjs` da.
 
 ### Mashhur joylar, ko'rinish va tezlik
 
@@ -55,6 +55,11 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `public/tex/*.webp`, `public/sky/*.webp`: Poly Haven fotosuratlari (asphalt_01, aerial_asphalt_01, asphalt_04, concrete_pavement, grass_ground, painted_plaster_wall, brick_4, concrete_wall_008, kloofendal_48d_partly_cloudy_puresky, industrial_sunset_02_puresky), CC0. Skriptlar: `data/photo.py`, `data/sky.py`.
 - `public/js/net.js`: ixtiyoriy `w` maydoni qo'shildi, do'st piyoda yurganda uning joyi.
 
+### Shikastlanish bosqichlari (2026-12-27)
+- `public/js/car.js`: `harm` 0..1. Har zarba (`hurt`) uni oshiradi, tortish kuchi va eng katta tezlik kamayadi. 0,3 dan tutaydi, 0,6 dan quyuq tutun, 1 da yonadi va 4,5 soniyadan keyin portlaydi.
+- `public/js/crash.js` `Fire`: tutun, alanga, portlash zarralari. `public/js/main.js` `harmFx`, `explode`, `shock`, `mend`.
+- `public/js/net.js`: ixtiyoriy `h` maydoni `[shikast 0..100, 1=portlagan, old, orqa, chap, o'ng 0..9]` yoki null. `w` endi piyoda bo'lmaganda null yuboriladi.
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.
@@ -66,6 +71,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - Three.js: MIT (`licenses/three.txt`).
 - Malibu, BYD Han, BYD Song Plus, BYD Seal (`public/cars/`): [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). O'yin uchun o'zgartirilgan (yengillashtirilgan, qayta bo'yalgan, davlat raqami qo'shilgan) va shu litsenziyada tarqatiladi. **Tijoratda ishlatib bo'lmaydi: bu modellar turganda saytda reklama va sotuv bo'lmasligi kerak.**
 - Gentra: [uzb_rx7](https://sketchfab.com/uzbek_supra), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), xuddi shunday o'zgartirilgan.
-- Cobalt, Damas va Kia K5 shu loyiha uchun kod bilan chizilgan (`data/cars/`), maysa rasmi ham (`data/grass.py`).
+- Cobalt: [uzb_rx7](https://sketchfab.com/3d-models/chevrolet-cobalt-ltz-6bbacfcb4c224acda978f5ee74554b58), Damas: [own.guest](https://sketchfab.com/3d-models/chevrolet-damas-70f8556e4b3840e7b975f0e000b54757), Kia K5: [dannzjs](https://sketchfab.com/3d-models/kia-optima-k5-6fc788c08348419d92588f2f541c5b50). Hammasi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), xuddi shunday o'zgartirilgan.
+- Maysa rasmi kod bilan chizilgan (`data/grass.py`).
 
 Har bir qismning o'z litsenziyasi bor, bittasi hammasiga tegishli emas. Chevrolet, Kia va BYD nomlari egalarining tovar belgilari, loyiha bu kompaniyalar bilan bog'liq emas.

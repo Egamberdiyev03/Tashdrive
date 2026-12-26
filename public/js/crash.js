@@ -106,6 +106,42 @@ export class Bits {
 }
 const M = new THREE.Matrix4(), E = new THREE.Euler();
 
+/* ---------- smoke, flames, explosion ---------- */
+const HOT = [[1, .72, .3], [1, .4, .07], [.72, .14, .02], [.1, .04, .025]], puffs = { flame: 0, soot: 1, flash: 2 };
+export class Fire {
+  constructor(scene, n) {
+    this.n = n; this.d = Array.from({ length: n }, () => ({ l: 0 })); this.i = 0; this.on = 0; this.day = 1; const g = new THREE.BufferGeometry(); this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 4); this.k = new Float32Array(n * 3); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('k', new THREE.BufferAttribute(this.k, 3)); // k: size, how much light it adds, seed
+    this.u = { h: { value: 800 } }; this.m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: this.u,
+      vertexShader: 'attribute vec4 col;attribute vec3 k;uniform float h;varying vec4 c;varying vec2 q;void main(){c=col;q=k.yz;vec4 e=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*e;gl_PointSize=min(900.,k.x*h/max(.4,-e.z));if(k.x<=0.)gl_Position=vec4(2.,2.,2.,1.);}',
+      fragmentShader: `varying vec4 c;varying vec2 q;float r(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(r(i),r(i+vec2(1,0)),f.x),mix(r(i+vec2(0,1)),r(i+1.),f.x),f.y);}
+        void main(){vec2 p=gl_PointCoord-.5;float w=n(p*5.+q.y*37.)*.65+n(p*11.+q.y*91.)*.35,a=smoothstep(.5,.12,length(p)+(w-.5)*.34)*c.a;if(a<.004)discard;gl_FragColor=vec4(c.rgb*(.72+w*.56),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-q.x));}` })); this.m.frustumCulled = false; this.m.renderOrder = 8; this.m.visible = false; scene.add(this.m);
+  }
+  add(k, x, y, z, vx, vy, vz, life, s0, s1, a, o = {}) { this.on = 1; Object.assign(this.d[this.i++ % this.n], { k: puffs[k], x, y, z, vx, vy, vz, l: life, T: life, s0, s1, a, tone: .05, drag: 1.2, seed: Math.random(), ...o }); }
+  /** One frame of a sick car: stage 1 thin smoke, 2 thick smoke, 3 flames, 4 burnt out. at: where it comes from. */
+  car(dt, at, vx, vz, stage, wide = .5) {
+    const r = () => Math.random() - .5, few = this.n < 150 ? .6 : 1, go = n => Math.random() < n * few * dt; if (!stage) return;
+    if (stage === 1 && go(13)) this.add('soot', at.x + r() * wide, at.y, at.z + r() * wide, vx * .3 + r(), 1.1 + Math.random(), vz * .3 + r(), 1.5, .4, 2, .28, { tone: .5 });
+    if (stage === 2 && go(20)) this.add('soot', at.x + r() * wide, at.y, at.z + r() * wide, vx * .3 + r(), 1.5 + Math.random(), vz * .3 + r(), 2.1, .5, 2.9, .5, { tone: .07 });
+    if (stage >= 3) { if (go(stage === 3 ? 46 : 24)) this.add('flame', at.x + r() * wide * 1.7, at.y - .1, at.z + r() * wide * 1.7, vx * .5 + r() * .8, 1.9 + Math.random() * 1.7, vz * .5 + r() * .8, .45 + Math.random() * .4, .85, .25, .8); if (go(18)) this.add('soot', at.x + r() * wide, at.y + .7, at.z + r() * wide, vx * .3 + r(), 2.2 + Math.random(), vz * .3 + r(), 2.6, .7, 3.6, .55, { tone: .03 }); }
+  }
+  boom(x, y, z) {
+    const r = () => Math.random() - .5, q = this.n < 150 ? .55 : 1; this.add('flash', x, y + 1.6, z, 0, 0, 0, .2, 8, 11, .75);
+    for (let i = 0; i < 34 * q; i++) { const a = Math.random() * 6.283, v = 3 + Math.random() * 9; this.add('flame', x + r(), y + .3 + Math.random(), z + r(), Math.sin(a) * v, 1.5 + Math.random() * 8, Math.cos(a) * v, .55 + Math.random() * .75, 1.3, 3.7, .95, { drag: 3.4 }); }
+    for (let i = 0; i < 26 * q; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 5; this.add('soot', x + r() * 2, y + .6 + Math.random() * 1.5, z + r() * 2, Math.sin(a) * v, 2 + Math.random() * 4.5, Math.cos(a) * v, 2.6 + Math.random() * 1.8, 1.6, 5.4, .62, { tone: .025, drag: 1.7 }); }
+  }
+  update(dt) {
+    if (!this.on) return; let n = 0; this.d.forEach((q, i) => {
+      if (q.l <= 0) { this.k[i * 3] = 0; return; } q.l -= dt; n++; const f = Math.exp(-q.drag * dt); q.vx *= f; q.vz *= f; q.vy = q.vy * f + (q.k === 0 ? 2.4 : 1) * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const t = 1 - Math.max(0, q.l) / q.T; this.p[i * 3] = q.x; this.p[i * 3 + 1] = q.y; this.p[i * 3 + 2] = q.z; let r, g, b, a = q.a, add = 0;
+      if (q.k === 0) { const u = t * 2.99, j = u | 0, w = u - j, A = HOT[j], B = HOT[j + 1], e = 1.15 * (1 - t) + .45; r = (A[0] + (B[0] - A[0]) * w) * e; g = (A[1] + (B[1] - A[1]) * w) * e; b = (A[2] + (B[2] - A[2]) * w) * e; a *= Math.min(1, (1 - t) * 2.2); add = .35 * (1 - t); } else if (q.k === 1) { r = g = b = q.tone * this.day; a *= Math.min(1, t * 7) * (1 - t) ** .8; } else { r = 2; g = 1.2; b = .5; a *= (1 - t) ** 2; add = 1; }
+      this.c.set([r, g, b, a], i * 4); this.k[i * 3] = q.s0 + (q.s1 - q.s0) * Math.sqrt(t); this.k[i * 3 + 1] = add; this.k[i * 3 + 2] = q.seed;
+    }); this.on = n; this.m.visible = n > 0; for (const k of ['position', 'col', 'k']) this.m.geometry.attributes[k].needsUpdate = true;
+  }
+}
+export const stageOf = (h, dead) => (dead ? 4 : h >= 1 ? 3 : h > .6 ? 2 : h > .3 ? 1 : 0);
+
 /* ---------- other cars that were knocked over ---------- */
 export class Wrecks {
   constructor(W, bits) { this.W = W; this.b = bits; this.l = new Set(); }

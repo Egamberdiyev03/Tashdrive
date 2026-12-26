@@ -77,7 +77,7 @@ const PM = new THREE.Matrix4(), WM = new THREE.Matrix4(), EL = new Float32Array(
 export const MASS = { damas: 830, cobalt: 1120, gentra: 1170, malibu: 1540, k5: 1500, han: 2170, song: 1720, seal: 1980 };
 // Cars left at the kerb and in car parks. They only move when something hits them.
 const PCOL = ['#c2c2be', '#c2c2be', '#c6c6c1', '#bdbcb5', '#8f9497', '#5f656a', '#17191c', '#17191c', '#2c3238', '#7d1512', '#143a78', '#a08f70', '#23483a', '#4b2320'].map(c => new THREE.Color(c)), LIN = PCOL.map(c => [c.r, c.g, c.b]);
-const MIX = [['cobalt', .28], ['gentra', .53], ['damas', .65], ['malibu', .76], ['k5', .84], ['song', .92], ['han', .96], ['seal', 1.01]];
+const MIX = [['cobalt', .28], ['gentra', .54], ['damas', .67], ['malibu', .77], ['k5', .84], ['song', .91], ['han', .95], ['seal', 1.01]];
 export const pick = r => MIX.find(q => r < q[1])[0];
 export const colour = (id, r) => (id === 'damas' ? LIN[r < .8 ? 0 : 5] : LIN[r * LIN.length | 0]);
 export class Parked {

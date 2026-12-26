@@ -7,14 +7,14 @@ const base = { h: .52, rest: .09, idle: 750, red: 6500, rev: 3.3, cd: .42, grip:
 const mk = o => { const s = { ...base, ...o }, q = s.m / 1520; return { Iz: 1950 * q * ((s.a + s.b) / 2.8) ** 2, Ip: 2300 * q, Ir: 620 * q, wb: s.a + s.b, q, k: s.m * G / 4 / .0867, c: 4300 * q, arb: 15000 * q, ...s }; };
 const wbs = (wb, front) => ({ a: wb * (1 - front), b: wb * front });
 export const CARS = {
-  cobalt: mk({ name: 'Chevrolet Cobalt', info: '106 ot kuchi, old yuritma', m: 1200, ...wbs(2.62, .57), tr: .745, W: .8675, F: 2.19, B: 2.289, R: .312, H: 1.514, drive: 'f', grip: .9, cyl: 4, tq: [[600, 85], [1500, 120], [3800, 141], [5000, 138], [5800, 130], [6400, 112], [6800, 0]], gears: [4.45, 2.91, 1.89, 1.45, 1, .74], final: 3.72, cd: .43 }),
+  cobalt: mk({ name: 'Chevrolet Cobalt', info: '106 ot kuchi, old yuritma', m: 1200, ...wbs(2.684, .57), tr: .765, W: .8675, F: 2.212, B: 2.234, R: .325, H: 1.5, drive: 'f', grip: .9, cyl: 4, tq: [[600, 85], [1500, 120], [3800, 141], [5000, 138], [5800, 130], [6400, 112], [6800, 0]], gears: [4.45, 2.91, 1.89, 1.45, 1, .74], final: 3.72, cd: .43 }),
   malibu: mk({ name: 'Chevrolet Malibu', info: '250 ot kuchi, old yuritma', m: 1610, ...wbs(2.83, .58), tr: .79, W: .927, F: 2.438, B: 2.487, R: .335, H: 1.463, drive: 'f', grip: .97, cyl: 4, tq: [[600, 170], [1500, 330], [2000, 353], [4300, 353], [5300, 335], [6000, 290], [6800, 0]], gears: [4.6, 3.0, 2.1, 1.58, 1.22, 1, .8, .69], final: 3.17, cd: .4, sh: .15 }),
-  k5: mk({ name: 'Kia K5', info: '191 ot kuchi, old yuritma', m: 1580, ...wbs(2.85, .58), tr: .8, W: .93, F: 2.37, B: 2.535, R: .336, H: 1.445, drive: 'f', grip: .97, cyl: 4, tq: [[600, 150], [1500, 205], [4000, 246], [5200, 238], [6100, 224], [6600, 195], [7000, 0]], gears: [4.72, 2.9, 1.83, 1.37, 1.14, 1, .84, .65], final: 3.37, cd: .39, sh: .16 }),
+  k5: mk({ name: 'Kia K5', info: '191 ot kuchi, old yuritma', m: 1580, ...wbs(2.85, .58), tr: .8, W: .93, F: 2.429, B: 2.521, R: .327, H: 1.455, drive: 'f', grip: .97, cyl: 4, tq: [[600, 150], [1500, 205], [4000, 246], [5200, 238], [6100, 224], [6600, 195], [7000, 0]], gears: [4.72, 2.9, 1.83, 1.37, 1.14, 1, .84, .65], final: 3.37, cd: .39, sh: .16 }),
   han: mk({ name: 'BYD Han', info: '494 ot kuchi, elektr, to‘liq yuritma', m: 2245, ...wbs(2.88, .5), tr: .81, W: .94, F: 2.432, B: 2.574, R: .35, H: 1.495, h: .47, drive: 'a', ev: 1, grip: 1, tq: [[0, 680], [5000, 680], [6800, 510], [9000, 400], [12000, 312], [16000, 246], [21000, 192], [27000, 152]], gears: [1], final: 11.0, idle: 0, red: 15500, vmax: 83.4, cd: .3, eb: 18 }),
   song: mk({ name: 'BYD Song Plus', info: '218 ot kuchi, gibrid, old yuritma', m: 1790, ...wbs(2.72, .57), tr: .81, W: .945, F: 2.286, B: 2.39, R: .352, H: 1.67, h: .6, drive: 'f', ev: 1, grip: .93, tq: [[0, 325], [4700, 325], [6500, 235], [9000, 168], [12000, 124], [16000, 90]], gears: [1], final: 10.6, idle: 0, red: 15500, vmax: 50, cd: .5, eb: 9 }),
   gentra: mk({ name: 'Chevrolet Gentra', info: '107 ot kuchi, old yuritma', m: 1300, ...wbs(2.6, .59), tr: .735, W: .86, F: 2.168, B: 2.358, R: .301, H: 1.41, drive: 'f', grip: .91, cyl: 4, tq: [[600, 88], [1500, 122], [3800, 141], [5000, 138], [5800, 131], [6400, 112], [6800, 0]], gears: [4.45, 2.91, 1.89, 1.45, 1, .74], final: 3.9, cd: .42 }),
   seal: mk({ name: 'BYD Seal', info: '313 ot kuchi, elektr, orqa yuritma', m: 2130, ...wbs(2.9, .5), tr: .8, W: .925, F: 2.334, B: 2.435, R: .35, H: 1.46, h: .47, drive: 'r', ev: 1, grip: 1, tq: [[0, 360], [6100, 360], [8000, 274], [11000, 200], [15000, 146], [17000, 120]], gears: [1], final: 10.9, idle: 0, red: 15500, vmax: 50, cd: .29, eb: 12 }),
-  damas: mk({ name: 'Chevrolet Damas', info: '38 ot kuchi, orqa yuritma', m: 905, ...wbs(1.84, .52), tr: .6, W: .7, F: 1.65, B: 1.835, R: .272, H: 1.87, h: .66, drive: 'r', grip: .8, cyl: 3, tq: [[600, 40], [1500, 54], [2500, 60], [3800, 58], [5000, 52], [5600, 42], [6200, 0]], gears: [3.57, 1.95, 1.36, 1, .84], final: 5.1, red: 5800, cd: .52, eb: 12, sh: .3 }),
+  damas: mk({ name: 'Chevrolet Damas', info: '38 ot kuchi, orqa yuritma', m: 905, ...wbs(1.856, .52), tr: .605, W: .712, F: 1.862, B: 1.609, R: .28, H: 1.916, h: .66, drive: 'r', grip: .8, cyl: 3, tq: [[600, 40], [1500, 54], [2500, 60], [3800, 58], [5000, 52], [5600, 42], [6200, 0]], gears: [3.57, 1.95, 1.36, 1, .84], final: 5.1, red: 5800, cd: .52, eb: 12, sh: .3 }),
   sport: mk({ name: 'Sport kupe', info: '310 ot kuchi, orqa yuritma', m: 1520, a: 1.38, b: 1.42, tr: .93, W: .95, F: 2.3, B: 2.1, R: .384, H: 1.25, h: .46, drive: 'r', cyl: 6, k: 43000, tq: [[600, 180], [1500, 330], [2200, 400], [4500, 400], [5600, 365], [6500, 315], [7000, 220], [7400, 0]], gears: [3.6, 2.19, 1.52, 1.16, .94, .78, .65], final: 3.55, idle: 850, red: 6800 }),
 };
 const torque = (P, rpm) => { if (rpm <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (rpm < P[i][0]) { const [a, b] = [P[i - 1], P[i]]; return b[1] + (a[1] - b[1]) * (b[0] - rpm) / (b[0] - a[0]); } return 0; };
@@ -25,9 +25,14 @@ export class Car {
     this.w = world; this.assist = true; this.acc = 0; this.use(id); this.place(0, 0, 0);
   }
   use(id) { // switch model, keeping position
-    const SPEC = this.S = CARS[id] ?? CARS.sport; this.id = id;
+    const SPEC = this.S = CARS[id] ?? CARS.sport; this.id = id; this.mend();
     this.wheels = [[SPEC.tr, SPEC.a], [-SPEC.tr, SPEC.a], [SPEC.tr, -SPEC.b], [-SPEC.tr, -SPEC.b]].map(([x, z], i) => ({ x, z, front: i < 2, om: 0, rot: 0, g: 0, comp: SPEC.rest, load: 3700, slip: 0, side: 0, abs: 1, mu: 1, drive: SPEC.drive === 'a' ? .25 : (SPEC.drive === 'f') === i < 2 ? .5 : 0, kk: SPEC.k * (SPEC.drive === 'r' && SPEC.cyl === 6 ? 1 : 2 * (i < 2 ? SPEC.b : SPEC.a) / SPEC.wb) }));
     this.gear = 1; this.rpm = SPEC.idle; if (this.x != null) this.place(this.x, this.z, this.yaw);
+  }
+  mend() { this.harm = 0; this.dead = false; this.ht = 9; this.hd = 0; }
+  /** Wear from a blow of rel m/s. Harm runs from 0 (sound) to 1 (on fire). Knocks within a third of a second count as one. */
+  hurt(rel, k = 1) {
+    if (this.dead) return 0; const d = clamp((rel - 2.5) * .016 * k, 0, .34); if (this.ht > .35) { this.ht = 0; this.hd = 0; } const a = Math.max(0, d - this.hd); this.hd += a; this.harm = Math.min(1, this.harm + a); return a;
   }
   place(x, z, yaw) {
     Object.assign(this, { x, z, yaw, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, steer: 0, gear: 1, rpm: this.S.idle, shift: 0, thr: 0, ax: 0, ay: 0, hit: 0, reverse: false, tum: null, bumps: [], calm: 0 });
@@ -36,7 +41,7 @@ export class Car {
   get speed() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
   // input: {steer:-1..1 (+ left), gas:0..1, brake:0..1, hand:bool, direct:bool}
   update(dt, inp) {
-    this.acc = Math.min(this.acc + dt, 0.1); this.hit = 0; this.bumps.length = 0; this.calm -= dt;
+    this.acc = Math.min(this.acc + dt, 0.1); this.hit = 0; this.bumps.length = 0; this.calm -= dt; this.ht += dt; if (this.dead) inp = { steer: 0, gas: 0, brake: 0, hand: true };
     if (this.tum) { this.fly(dt); return; }
     const h = 1 / 240;
     for (const w of this.wheels) { // surface lookup once per frame
@@ -57,7 +62,7 @@ export class Car {
     if (this.lift != null) { this.lift += dt / 1.1; const k = Math.min(1, this.lift), e = k * k * (3 - 2 * k); T.q.slerpQuaternions(this.q0, this.q1, e); T.p.y = this.y0 + (S.h + .02 - this.y0) * e + Math.sin(e * Math.PI) * .75; if (k >= 1) { this.lift = null; this.land(); } return; }
     if (!T.done) { T.update(dt); for (const h of T.hits) this.hit = Math.max(this.hit, h[4]); }
     this.x = T.p.x; this.z = T.p.z; this.y = T.p.y - S.h; this.vx = T.v.x; this.vz = T.v.z; this.yaw = T.yaw; this.r = 0;
-    if (T.done === 'wheels') this.land(); else if (T.done) { this.vx = this.vz = 0; T.v.set(0, 0, 0); if ((this.down += dt) > 3) { this.lift = 0; this.q0 = T.q.clone(); this.q1 = T.q.clone().set(0, Math.sin(this.yaw / 2), 0, Math.cos(this.yaw / 2)); if (this.q1.dot(this.q0) < 0) this.q1.set(0, -this.q1.y, 0, -this.q1.w); this.y0 = T.p.y; } }
+    if (T.done === 'wheels') this.land(); else if (T.done) { this.vx = this.vz = 0; T.v.set(0, 0, 0); if (!this.dead && (this.down += dt) > 3) { this.lift = 0; this.q0 = T.q.clone(); this.q1 = T.q.clone().set(0, Math.sin(this.yaw / 2), 0, Math.cos(this.yaw / 2)); if (this.q1.dot(this.q0) < 0) this.q1.set(0, -this.q1.y, 0, -this.q1.w); this.y0 = T.p.y; } }
   }
   land() { const { x, z, yaw, vx, vz } = this, w = this.tum; this.tum = null; this.x = x; this.z = z; this.yaw = yaw; this.y = this.w.height(x, z); this.vy = this.vp = this.vr = this.pitch = this.roll = 0; this.r = Math.max(-1.5, Math.min(1.5, w.o.y)); this.vx = vx; this.vz = vz; this.gear = 1; this.reverse = false; this.calm = 1; const s = Math.sin(yaw), c = Math.cos(yaw), v = vx * s + vz * c; for (const q of this.wheels) { q.om = v / this.S.R; q.g = q.tg = this.y; q.comp = this.S.rest; } }
   step(dt, inp) {
@@ -86,8 +91,9 @@ export class Car {
       if (road > up && this.gear < S.gears.length) { this.gear++; this.shift = S.sh; }
       else if (road < down && this.gear > 1 && av / R * S.gears[this.gear - 2] * S.final * 9.549 < up * .86) { this.gear--; this.shift = .16; }
     }
+    const sick = 1 - .55 * this.harm, slow = 1 - .6 * this.harm; // a damaged car pulls less and tops out lower
     let T = 0;
-    if (this.shift <= 0) { T = torque(S.tq, this.rpm) * this.thr * tot * .9 * ((S.vmax && av > S.vmax) || (this.reverse && av > 9) ? 0 : 1); if (this.thr < .05 && av > 1.5) T -= Math.sign(drv) * S.eb * Math.abs(tot) * clamp((this.rpm - 800) / 2500, 0, 1); }
+    if (this.shift <= 0) { T = torque(S.tq, this.rpm) * this.thr * tot * .9 * sick * ((S.vmax && av > S.vmax * slow) || (this.reverse && av > 9) ? 0 : 1); if (this.thr < .05 && av > 1.5) T -= Math.sign(drv) * S.eb * Math.abs(tot) * clamp((this.rpm - 800) / 2500, 0, 1); }
     /* wheels */
     let Fx = 0, Fy = 0, Mz = 0, Fv = 0, Mp = 0, Mr = 0; const ws = this.wheels;
     for (const w of ws) {
@@ -123,7 +129,7 @@ export class Car {
     /* stability control: a gentle yaw correction towards what the steering asks for */
     if (this.assist && !inp.hand && av > 4) { const want = clamp(vf * Math.tan(this.steer) / (S.wb + .0032 * vf * vf), -11.4 * S.grip / av, 11.4 * S.grip / av), ki = S.Iz / 1950; Mz += clamp((want - this.r) * 11000, -8500, 8500) * ki; }
     /* body */
-    const v = Math.hypot(this.vx, this.vz), drag = S.cd * v + (v > .05 ? 6 : 0), grass = ws.reduce((s, w) => s + (w.grass ? 1 : 0), 0) * 90 * S.q;
+    const v = Math.hypot(this.vx, this.vz), drag = S.cd * v * sick / slow ** 3 + (v > .05 ? 6 : 0), grass = ws.reduce((s, w) => s + (w.grass ? 1 : 0), 0) * 90 * S.q;
     Fx -= vf * drag + clamp(vf, -1, 1) * grass; Fy -= vl * (drag * 1.6);
     let axb = Fx / S.m, ayb = Fy / S.m;
     this.ax += (axb - this.ax) * dt * 12; this.ay += (ayb - this.ay) * dt * 12;
