@@ -105,12 +105,45 @@ class Near:  # items by window
 def setup():
     global P,C
     P=pickle.load(open('data/city.pkl','rb')); C={}
-    busway();clearways()
+    halves();busway();clearways()
     C['E']=Near(P['E'],[e['g'].buffer(0) if 0 else e['g'] for e in P['E']])
     for k in('junc','foot','rail','grass','woods','water','ind','rows'): C[k]=Near(P[k],P[k])
     C['parks']=Near([g for _,g in P['parks']],[g for _,g in P['parks']]); C['trees']=Near(P['trees'],shapely.points(np.array(P['trees'])))
     C['b']=Near(list(zip(P['b'],P['bg'])),P['bg']); C['bp']=Near(list(zip(P['bp'],P['pg'])),P['pg']); C['inf']=Near(P['inf'],[g for _,g in P['inf']])
 
+def halves():
+    """Streets mapped as two one-way halves closer together than the halves are wide: each half gives up its inner strip, so that opposite lanes never share asphalt. The outer kerbs stay where they were"""
+    O=[e for e in P['E'] if e['ow'] and e['c'] in BIG and e['w']>5 and e['n']!="Shota Rustaveli ko'chasi"];TO=STRtree([e['g'] for e in O]);old=[(e['g'],e['w']) for e in O];sh={}
+    for e,(g,w) in zip(O,old):
+        n=max(2,round(g.length/4));D=[]
+        for k in range(n+1):
+            t=g.length*k/n;p=g.interpolate(t);h=head(g,t);best=None
+            for j in TO.query(p.buffer(12)):
+                fg,fw=old[j]
+                if O[j] is e:continue
+                u=fg.project(p);q=fg.interpolate(u);d=(q.x-p.x)*-math.sin(h)+(q.y-p.y)*math.cos(h)
+                if d<1.5 or d>(w+fw)/2 or abs((q.x-p.x)*math.cos(h)+(q.y-p.y)*math.sin(h))>1.5 or math.cos(head(fg,u)-h)>-.9:continue
+                v=d*w/(w+fw)
+                if best is None or v<best:best=v
+            if best is not None:D.append(best)
+        if len(D)<.5*(n+1) or g.length<4:continue
+        hi=max(1.4,sorted(D)[len(D)*3//10])
+        if hi>w/2-.1:continue
+        sh[id(e)]=(w/2-hi)/2;e['w']=w/2+hi
+    disp=collections.defaultdict(list)
+    for e in O:
+        if id(e) not in sh:continue
+        for n,t in((e['a'],0),(e['b'],e['g'].length)):h=head(e['g'],t);o=sh[id(e)];disp[n].append((math.sin(h)*o,-math.cos(h)*o))
+    disp={n:(sum(x for x,_ in l)/len(l),sum(y for _,y in l)/len(l)) for n,l in disp.items()};z=(0,0)
+    for e in P['E']: # the ends move with their crossing, so that the pieces of a street still meet
+        o=sh.get(id(e),0);A=disp.get(e['a'],z);B=disp.get(e['b'],z)
+        if not o and A==z and B==z:continue
+        g=e['g'].segmentize(6);L=g.length;R=min(12,L/2);c=[];s=0;last=None
+        for x,y in g.coords:
+            if last:s+=math.dist(last,(x,y))
+            last=(x,y);k=min(1,s/R,max(0,L-s)/R);h=head(g,min(s,L));D=A if s<L/2 else B;c.append((x+(1-k)*D[0]+k*o*math.sin(h),y+(1-k)*D[1]-k*o*math.cos(h)))
+        e['g']=LineString(c).simplify(.08)
+    P['halves']=(len(sh),round(sum(e['g'].length for e in O if id(e) in sh)))
 def clearways():
     """The street wins over a house drawn on it: a building that stands mostly on the lanes, or as a small one between the two halves of a street, is left out; one that sticks out is cut back to the kerb"""
     E=[e for e in P['E'] if e['c'] in BIG];S=[e['g'].buffer(e['w']/2+.7,quad_segs=3) for e in E];TS=STRtree(S)
@@ -151,7 +184,7 @@ def clearways():
         for i,j in zip(*TS.query(G,predicate='intersects')):hits[i].append(j)
         for i,h in hits.items():
             b=P[key][i];g=geo[i]
-            if b.get('class')=='roof' or (b.get('min_height') or 0)>4 or sum(A[j].intersection(g.buffer(-.5)).length for j in h)<1:continue
+            if b.get('class')=='roof' or (b.get('min_height') or 0)>4 or sum(A[j].intersection(g).length for j in h)<3 and sum(A[j].intersection(g.buffer(-.5)).length for j in h)<1:continue
             r=trim(g,h);P['cleared_l'].append(g.bounds)
             if r is None:out.add(i)
             else:geo[i]=r
@@ -413,7 +446,9 @@ def tile(ix,iy):
             if not road.contains(q) and all(math.dist((q.x,q.y),a[:2])>6 for a in sig): sig.append((q.x,q.y,h))
         elif c=='bus_stop' and not bb.is_empty and not road.contains(p) and not bu.contains(p):
             q=bb.interpolate(bb.project(p))
-            if q.distance(p)<12 and all(math.dist((p.x,p.y),a[:2])>14 for a in stops): h=math.atan2(q.y-p.y,q.x-p.x);stops.append((q.x-math.cos(h)*2.6,q.y-math.sin(h)*2.6,h))
+            if q.distance(p)<12 and all(math.dist((p.x,p.y),a[:2])>14 for a in stops):
+                h=math.atan2(q.y-p.y,q.x-p.x);z=(q.x-math.cos(h)*2.6,q.y-math.sin(h)*2.6)
+                if road.distance(Point(z))>1.2:stops.append((*z,h)) # a shelter between two carriageways needs room
         elif c=='fountain': fount.append((p.x,p.y,0))
         elif c=='bench' and not road.contains(p) and not bu.contains(p): bench.append((p.x,p.y,near_road(p)))
         elif c=='waste_basket' and not road.contains(p) and not bu.contains(p): bins.append((p.x,p.y,0))
@@ -465,6 +500,7 @@ def tile(ix,iy):
                     h=head(l,s);bg.setdefault((int(q.x//16),int(q.y//16)),[]).append((q.x,q.y));bench.append((q.x,q.y,h+math.pi/2))
                     if R.random()<.5:bins.append((q.x+1.6*math.cos(h),q.y+1.6*math.sin(h),0))
                 s+=34
+    inl=[(e['g'],max(2.2,e['w']/2-1.6)) for e in E if e['c'] in BIG];parked=[p for p in parked if all(g.distance(Point(p[:2]))>d for g,d in inl)] # two lines of one street close together: nobody parks on the other's lane
     for L in(lamps,sig,stops,signs,bench,bins,fount,parked): K.put([v for x,y,h in L if inn(x,y) for v in(*K.q(x,y),ang(h))],3)
     # ---- hedges, fences, walls; mahalla streets run between clay walls with gates
     ln={'hedge':[],'fence':[],'wall':[]};s2=U([road.buffer(.4,quad_segs=1),bu])

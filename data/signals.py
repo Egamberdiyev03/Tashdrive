@@ -5,7 +5,7 @@ import city;city.setup()
 from shapely.geometry import *
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
-P=pickle.load(open('data/city.pkl','rb'));E=P['E'];MAIN=('trunk','primary','secondary','tertiary');RANK=dict(trunk=4,primary=4,secondary=3,tertiary=2,residential=1,unclassified=1)
+P=city.P;E=P['E'];MAIN=('trunk','primary','secondary','tertiary');RANK=dict(trunk=4,primary=4,secondary=3,tertiary=2,residential=1,unclassified=1)
 S=[g for c,g in P['inf'] if c=='traffic_signals' and g.geom_type=='Point']
 for e in E:
     if e['n']=="Shota Rustaveli ko'chasi" and e['ow']==1 and e['w']>10:e['w']=10.4

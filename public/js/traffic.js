@@ -54,7 +54,10 @@ export class Traffic {
   slide(c, dt) { c.x += c.vx * dt; c.z += c.vz * dt; const k = Math.exp(-dt * 3); c.vx *= k; c.vz *= k; c.yaw += (c.spin || 0) * dt; c.spin = (c.spin || 0) * k; c.v = 0; c.br = 1; }
   pass(c, P, sn, cs) { // someone slow or parked ahead: take the lane beside it if that is free
     c.chg = 1.2; const e = c.e, n = e.o ? Math.max(1, Math.round((e.w - .8) / 3.6)) : Math.max(1, Math.round((e.w / 2 - .4) / 3.6)); if (n < 2 || c.s > e.L - 14 || c.s < 6) return; const i = Math.min(n - 1, Math.floor(c.r * n)), o0 = this.lane(e, c.r);
-    for (const j of [i + 1, i - 1]) { if (j < 0 || j >= n) continue; const r = (j + .5) / n, sh = this.lane(e, r) - o0; if ([P, ...this.also, ...this.friends, ...this.bots, ...this.cars].some(q => { if (q === c || q.on === false) return false; const dx = q.x - c.x, dz = q.z - c.z, f = dx * sn + dz * cs; return f > -9 && f < 26 && Math.abs(dz * sn - dx * cs - sh) < 2.1; })) continue; c.r = r; return; }
+    for (const j of [i + 1, i - 1]) { if (j < 0 || j >= n) continue; const r = (j + .5) / n, sh = this.lane(e, r) - o0; if (this.free(c, P, sn, cs, sh)) { c.r = r; return; } }
+  }
+  free(c, P, sn, cs, sh) { // nobody beside or close behind in the strip sh metres to the right
+    return ![P, ...this.also, ...this.friends, ...this.bots, ...this.cars].some(q => { if (q === c || q.on === false) return false; const dx = q.x - c.x, dz = q.z - c.z, f = dx * sn + dz * cs, l = c.hl + (q.hl ?? 2.3); return f > -l - 4.4 && f < l + 21 && Math.abs(dz * sn - dx * cs - sh) < 2.1; });
   }
   shove(c) { // a friend's car ran into one of ours
     for (const f of [...this.friends, ...this.bots]) {
@@ -64,10 +67,10 @@ export class Traffic {
   }
   add(t) { // roads of a freshly loaded tile join the graph; the map says which directions never dead-end
     const E = []; for (const r of t.roads) {
-      if (!r.live) continue; const add = (q, a, b) => { const d = [0]; for (let i = 1; i < q.length; i++) d.push(d[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1])); const e = { q, d, L: d.at(-1), a, b, w: r.w, o: r.o, c: r.c, m: q[q.length >> 1] }; if (e.L < .1) return; E.push(e); (this.out.get(a) ?? this.out.set(a, []).get(a)).push(e); };
+      if (!r.live) continue; const add = (q, a, b) => { const d = [0]; for (let i = 1; i < q.length; i++) d.push(d[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1])); const e = { q, d, L: d.at(-1), a, b, w: r.w, o: r.o, c: r.c, n: r.n, m: q[q.length >> 1] }; if (e.L < .1) return; E.push(e); (this.out.get(a) ?? this.out.set(a, []).get(a)).push(e); };
       if (r.live & 1) add(r.p, r.a, r.b); if (r.live & 2) add([...r.p].reverse(), r.b, r.a);
     }
-    for (const p of t.stops ?? []) { let b = 13, B = null, S = 0; for (const e of E) { if (e.L < 40 || e.w < 7.4) continue; for (let i = 1; i < e.q.length; i++) { const a = e.q[i - 1], c = e.q[i], l = e.d[i] - e.d[i - 1]; if (l < .1) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, x = p[0] - a[0], z = p[2] - a[1], u = x * dx + z * dz, o = z * dx - x * dz; if (u >= 0 && u <= l && o > 0 && o < b) { b = o; B = e; S = e.d[i - 1] + u; } } } if (B && S > 16 && S < B.L - 9) (B.stops ??= []).push(S); } // bus stops standing to the right of a street
+    for (const p of t.stops ?? []) { let b = 13, B = null, S = 0; for (const e of E) { if (e.L < 40 || e.w < 6.9) continue; for (let i = 1; i < e.q.length; i++) { const a = e.q[i - 1], c = e.q[i], l = e.d[i] - e.d[i - 1]; if (l < .1) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, x = p[0] - a[0], z = p[2] - a[1], u = x * dx + z * dz, o = z * dx - x * dz; if (u >= 0 && u <= l && o > 0 && o < b) { b = o; B = e; S = e.d[i - 1] + u; } } } if (B && S > 16 && S < B.L - 9) (B.stops ??= []).push(S); } // bus stops standing to the right of a street
     for (const e of E) e.stops?.sort((a, b) => a - b); this.E.set(t.key, E); this.px = 1e9;
   }
   remove(t) { const E = new Set(this.E.get(t.key)); for (const e of E) { const l = this.out.get(e.a)?.filter(f => !E.has(f)); l?.length ? this.out.set(e.a, l) : this.out.delete(e.a); } for (const c of this.cars) if (c.n2 && E.has(c.n2.e)) c.n2 = null; for (const c of this.cars) if (c.on && (E.has(c.e) || E.has(c.nx))) { c.on = false; c.z = 1e5; } this.E.delete(t.key); this.px = 1e9; }
@@ -75,7 +78,8 @@ export class Traffic {
   at(e, s, o) { const d = e.d; let i = 1; while (i < d.length - 1 && d[i] < s) i++; const a = e.q[i - 1], b = e.q[i], l = d[i] - d[i - 1] || 1, t = (s - d[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; return [a[0] + dx * l * t - dz * o, a[1] + dz * l * t + dx * o, dx, dz]; }
   lane(e, r) { if (e.off) return e.off; if (e.o) { const n = Math.max(1, Math.round((e.w - .8) / 3.6)); return ((Math.floor(r * n) + .5) / n - .5) * (e.w - .8); } const n = Math.max(1, Math.round((e.w / 2 - .4) / 3.6)); return (Math.floor(r * n) + .5) / n * (e.w / 2 - .4); }
   next(e, city) {
-    let l = (this.out.get(e.b) ?? []).filter(f => f.b !== e.a || f.L > 60 && f.o); if (city) { const p = this.at(e, e.L, 0), m = l.filter(f => { const q = this.at(f, 0, 0); return f.w > 7.4 && p[2] * q[2] + p[3] * q[3] > (f.w > 8 ? .1 : .5); }); if (m.length) l = m; } if (!l.length) return null; const p = this.at(e, e.L, 0); let best = null, bs = -9;
+    let l = (this.out.get(e.b) ?? []).filter(f => f.b !== e.a || f.L > 60 && f.o); if (city) { const p = this.at(e, e.L, 0), m = l.filter(f => { const q = this.at(f, 0, 0); return f.w > 6.9 && p[2] * q[2] + p[3] * q[3] > (f.w > 8 ? .1 : .5); }); if (m.length) l = m; } if (!l.length) return null; const p = this.at(e, e.L, 0); let best = null, bs = -9;
+    const on = l.map(f => { const q = this.at(f, 0, 0); return p[2] * q[2] + p[3] * q[3]; }); if (e.o && on.some(d => d > .93)) { const m = l.filter((f, i) => on[i] > .93 || f.L > 9 || f.n !== e.n); if (m.length) l = m; } // the short links for turning back through the median only tie a knot of cars
     for (const f of l) { const q = this.at(f, 0, 0), dot = p[2] * q[2] + p[3] * q[3]; if (dot < -.35) continue; const s = dot + Math.random() * 1.3 + (f.w > 8 ? .5 : 0) - (f.L < 6 ? .1 : 0); if (s > bs) { bs = s; best = f; } } return best;
   }
   may(c) { return c.bus || (c.city ? !this.thin && c.i < CARS + BUS + this.town : c.i < (this.thin ? Math.min(this.thin, this.n) : this.n)); }
@@ -105,7 +109,10 @@ export class Traffic {
       let want = c.max, red = false; const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
       if (c.stun > 0) { c.stun -= dt; this.slide(c, dt); continue; }
       // obstacles in the lane ahead; when cars from different sides wait for each other, the one with the lower number goes first
-      let block = false; c.push = c.wait > 12 ? 5 : (c.push ?? 0) - dt; const look = 5 + c.hl + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.bots, ...this.cars]) { if (o === c || o.on === false) continue; if (c.push > 0 && o.wait > 6 && o.i > c.i && Math.cos(o.yaw - c.yaw) < .94) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; const ol = o.hl ?? .5; if (f < 0 || f > look + ol + 1 || c.bus && o.bus && o.e !== c.e) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } } }
+      let block = false; c.push = c.wait > 12 ? 5 : (c.push ?? 0) - dt; const look = 5 + c.hl + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.bots, ...this.cars]) { if (o === c || o.on === false) continue; if (c.push > 0 && o.wait > 6 && o.i > c.i && (Math.cos(o.yaw - c.yaw) < .94 || Math.hypot(o.x - c.x, o.z - c.z) < c.hl + (o.hl ?? .5))) continue; if (c.bus && o.bus && o.e !== c.e) continue; const long = o.hl > 4, ol = long ? 1.3 : o.hl ?? .5;
+        for (let j = long ? -1 : 0; j <= (long ? 1 : 0); j++) { // a bus counts at its tail, middle and nose, so that one standing askew is not driven into
+          const a = j && j * (o.hl - 1.3), dx = o.x - c.x + (a && a * Math.sin(o.yaw)), dz = o.z - c.z + (a && a * Math.cos(o.yaw)), f = dx * sn + dz * cs; if (f < 0 || f > look + ol + 1) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } }
+        } }
       if (c.nx && !c.bus && c.e.L - c.s < 32) { // round the corner: a line just behind it would come up too late to brake for
         let m = c.e.L - c.s; if (c.nx.L < 24 && c.n2?.of !== c.nx) c.n2 = { of: c.nx, e: this.next(c.nx, c.city) }; // a crossing is made of short pieces, so look two ahead
         for (const e of c.nx.L < 24 && c.n2.e ? [c.nx, c.n2.e] : [c.nx]) {
@@ -129,7 +136,7 @@ export class Traffic {
       else t = this.at(c.nx, Math.min(c.nx.L, c.s + ahead - c.e.L), this.lane(c.nx, c.r));
       if (!c.nx && c.s > c.e.L - 6 && c.v < 1) c.wait += dt * 4;
       if (c.nx && !c.bus && c.s > c.e.L - 32) { if (c.sg === undefined) { const L = c.e.L, a = this.at(c.e, L - .5, 0), b = this.at(c.nx, Math.min(12, c.nx.L * .5), 0), q = Math.atan2(b[2], b[3]) - Math.atan2(a[2], a[3]), k = Math.atan2(Math.sin(q), Math.cos(q)); c.sg = k > .45 ? 1 : k < -.45 ? 2 : 0; c.sgt = 0; } } else if (c.sg !== undefined && c.s > 9) c.sg = undefined; // signal before a turn and until it is done
-      if (c.s >= c.e.L && c.nx) { c.s -= c.e.L; c.e = c.nx; c.nx = null; if (c.city) { c.done = undefined; c.r = .99; } }
+      if (c.s >= c.e.L && c.nx) { c.s -= c.e.L; c.e = c.nx; c.nx = null; if (c.city) { c.done = undefined; if (c.r < .99 && this.free(c, P, sn, cs, this.lane(c.e, .99) - this.lane(c.e, c.r))) c.r = .99; } }
       const ty = Math.atan2(t[0] - c.x, t[1] - c.z), dy = Math.atan2(Math.sin(ty - c.yaw), Math.cos(ty - c.yaw)); want = Math.min(want, 13.5 / (1 + Math.abs(dy) * 3.2) + 1.2);
       c.v += Math.max((red ? -11 : -7) * dt, Math.min(2.4 * dt, want - c.v)); if (c.v < .05 && want < .05) c.v = 0; c.br = want < c.v - .6 || c.v < .3; c.wait = c.v < .3 ? c.wait + dt : 0;
       const k = 2 * Math.sin(dy) / ahead; c.yaw += Math.max(-.32, Math.min(.32, k)) * c.v * dt; c.vx = Math.sin(c.yaw) * c.v; c.vz = Math.cos(c.yaw) * c.v; c.x += c.vx * dt; c.z += c.vz * dt;

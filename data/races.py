@@ -1,7 +1,8 @@
 """Race routes on the mapped road graph -> site/races.json [{n, a, b, l, p:[x, z, half width of our side ... in decimetres]}]; the line follows the middle of our side of the road"""
-import pickle,math,json,heapq,collections,shapely
+import math,json,heapq,collections,shapely,sys;sys.path.insert(0,'data')
+import city;city.setup()
 from shapely.geometry import *
-P=pickle.load(open('data/city.pkl','rb'));E=P['E'];COST=dict(trunk=1,primary=1,secondary=1.12,tertiary=1.9)
+P=city.P;E=P['E'];COST=dict(trunk=1,primary=1,secondary=1.12,tertiary=1.9)
 for e in E:
     if e['n']=="Shota Rustaveli ko'chasi" and e['ow']==1 and e['w']>10:e['w']=10.4
 R=[('Amir Temur xiyoboni','Yunusobod bozori',(150,-95),(760,5900)),('Maksim Gorkiy metrosi','Ekobozor',(4090,1662),(5979,4684)),('Mega Planet','Olmazor metrosi',(954,6232),(-6985,-6060))]

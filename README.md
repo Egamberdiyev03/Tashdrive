@@ -75,6 +75,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `public/js/i18n.js`: o'yin tillari (UZ, RU, EN); kalit o'zbekcha gapning o'zi, yangi matnlar shu ro'yxatga qo'shiladi.
 - `python3 data/city.py changed 0/1`, keyin `index`: yo'l ustidagi uylarni olib tashlaydi (`clearways`) va shu katakchalarni qayta yasaydi.
 - `public/js/buses.js`: ikki Yutong modeli (elektr va gaz), kod bilan chizilgan; `public/js/traffic.js` da `city` avtobuslari katta ko'chalarning o'ng qatorida yuradi va bekatda to'xtaydi.
+- `data/city.py` dagi `halves()`: ikki bir tomonlama chiziq bilan chizilgan ko'chalarda yo'nalishlar ustma-ust tushmasligi uchun ichki polosani toraytiradi (tashqi chet o'zgarmaydi). Uni o'zgartirgandan keyin `tiles` (avval `data/city_out` bo'shatiladi), `index`, `signals.py`, `divide.py`, `races.py` qayta ishga tushiriladi.
 - `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
 
 ## Litsenziyalar
