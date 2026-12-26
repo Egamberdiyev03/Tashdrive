@@ -39,12 +39,14 @@ export class Mates {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '700 50px Overpass, Arial, sans-serif'; const w = Math.min(500, g.measureText(f.name).width + 56); g.fillStyle = '#ffd23e'; g.beginPath(); g.roundRect(256 - w / 2, 8, w, 80, 18); g.fill(); g.strokeStyle = '#0d1a22'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#0d1a22'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.name, 256, 52, 460);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (!f.tag) { f.tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false })); f.tag.renderOrder = 11; this.scene.add(f.tag); } else f.tag.material.map?.dispose(); f.tag.material.map = t; f.tag.material.needsUpdate = true; f.tagged = f.name;
   }
+  untag(b) { if (b.tag) { this.scene.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose(); b.tag = null; } }
+  tag(b, on) { if (b.tagged !== b.name || !b.tag) this.label(b); const cam = this.cam; if (!cam) return; const d = Math.hypot(b.x - cam.position.x, b.z - cam.position.z), z = 150 * 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight * Math.max(.5, Math.min(1, 18 / d)); b.tag.visible = on && d < 500; b.tag.position.set(b.x, b.H + .5 + d * .012, b.z); b.tag.scale.set(z, z * 96 / 512, 1); } // a bot's name
   async model(f) { // the coupe is not among the traffic models, so a friend's copy is loaded on demand
     f.want = 'sport'; const r = await this.sport(f).catch(() => null); if (!r) return; if (f.gone || f.id !== 'sport') { r.dispose(); f.want = null; return; }
     const h = new THREE.Group(); h.add(r.g); r.wheels.forEach(w => h.add(w.st)); r.paint(new THREE.Color().setRGB(...f.c)); this.scene.add(h); f.rig = { h, r, c: f.c };
   }
   draw(dt, cam, car) {
-    this.cx = car.x; this.cz = car.z; this.yaw = car.yaw; this.t -= dt; const k = 185 * 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight;
+    this.cam = cam; this.cx = car.x; this.cz = car.z; this.yaw = car.yaw; this.t -= dt; const k = 185 * 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight;
     for (const f of this.net.list) {
       if (f.tagged !== f.name) this.label(f); const d = Math.hypot(f.x - cam.position.x, f.z - cam.position.z), z = k * Math.max(.6, Math.min(1.05, 20 / d)); f.tag.visible = d < 1500; f.tag.position.set(f.x, f.y + f.H + .5 + d * .012, f.z); f.tag.scale.set(z, z * 96 / 512, 1);
       if (f.id === 'sport' && !f.rig && !f.want && f.dist < 600) this.model(f); if (f.id !== 'sport' && f.rig) { this.scene.remove(f.rig.h); f.rig.r.dispose(); f.rig = null; f.want = null; }

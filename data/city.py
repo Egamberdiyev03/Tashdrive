@@ -105,11 +105,37 @@ class Near:  # items by window
 def setup():
     global P,C
     P=pickle.load(open('data/city.pkl','rb')); C={}
+    busway()
     C['E']=Near(P['E'],[e['g'].buffer(0) if 0 else e['g'] for e in P['E']])
     for k in('junc','foot','rail','grass','woods','water','ind','rows'): C[k]=Near(P[k],P[k])
     C['parks']=Near([g for _,g in P['parks']],[g for _,g in P['parks']]); C['trees']=Near(P['trees'],shapely.points(np.array(P['trees'])))
     C['b']=Near(list(zip(P['b'],P['bg'])),P['bg']); C['bp']=Near(list(zip(P['bp'],P['pg'])),P['pg']); C['inf']=Near(P['inf'],[g for _,g in P['inf']])
 
+def busway():
+    """Shota Rustaveli: a two-lane busway down the middle, behind kerbs, with three car lanes on either side; platforms at the mapped stops"""
+    R=[e for e in P['E'] if e['n']=="Shota Rustaveli ko'chasi" and e['ow']==1 and e['w']>10]
+    for e in R:e['w']=10.4
+    hd=lambda g:math.degrees(math.atan2(g.coords[-1][1]-g.coords[0][1],g.coords[-1][0]-g.coords[0][0]))
+    a=max(shapely.line_merge(unary_union([e['g'] for e in R if hd(e['g'])<-65 or hd(e['g'])>150])).geoms,key=lambda l:l.length);b=unary_union([e['g'] for e in R if -20<hd(e['g'])<115])
+    pts=[]
+    for s in np.arange(30,a.length-45,6):
+        p=a.interpolate(s);q=b.interpolate(b.project(p));pts.append(((p.x+q.x)/2,(p.y+q.y)/2))
+    v=np.array(pts)
+    for _ in range(12): v[1:-1]=(v[:-2]+2*v[1:-1]+v[2:])/4
+    line=LineString(v).simplify(.06);car=U([e['g'].buffer(5.2,quad_segs=4) for e in R]);way=line.buffer(3.6,cap_style='flat')
+    cross=U([e['g'].buffer(e['w']/2+1.2,cap_style='flat') for e in P['E'] if e['c'] in BIG and e['n']!="Shota Rustaveli ko'chasi" and e['g'].distance(line)<14 and e['g'].length>6])
+    isl=LineString(v).buffer(19,cap_style='flat').intersection(car.buffer(13).buffer(-13)).difference(U([car,way.buffer(.01),cross])).buffer(-.35).buffer(.35)
+    isl=U([p for p in polys(isl,6)]);stops=[]
+    for c,g in P['inf']:
+        if c!='bus_stop' or g.geom_type!='Point' or g.distance(line)>32:continue
+        s=line.project(g);h=head(line,s);q=line.interpolate(s);sg=1 if (g.y-q.y)*math.cos(h)-(g.x-q.x)*math.sin(h)<0 else -1 # +1: right of the line, buses going its way
+        for d in(0,14,-14,28,-28,42,-42,60,-60):
+            z=s+d
+            if not 60<z<line.length-60 or any(o[1]==sg and abs(o[0]-z)<150 for o in stops):continue
+            m=substring(line,z-17,z+17).offset_curve(-sg*4.65)
+            if isl.buffer(.4).contains(m.buffer(.8,cap_style='flat')):stops.append((z,sg));break
+    P['bus']=dict(line=line,way=way,isl=isl,stops=stops)
+    return P['bus']
 def head(g,s):
     a=g.interpolate(max(0,s-1));b=g.interpolate(min(g.length,s+1)); return math.atan2(b.y-a.y,b.x-a.x)
 def side(l,d):
@@ -173,12 +199,15 @@ def tile(ix,iy):
     bs=C['b'](B); bu=U([g for b,g in bs if b['class']!='roof']); 
     road=U([big,small.difference(bu.buffer(.4,quad_segs=1))]).buffer(3,quad_segs=3).buffer(-3,quad_segs=3)
     road=U([road.buffer(-1,quad_segs=2).buffer(1,quad_segs=2),big]).simplify(.1).difference(bu.buffer(.3,quad_segs=1)).intersection(B)
+    bw=P['bus'] if P['bus']['line'].distance(B)<25 else None
+    if bw: isl=bw['isl'].intersection(B);road=U([road,bw['way'].intersection(B)]).buffer(.5,quad_segs=2).buffer(-.5,quad_segs=2).difference(isl)
     road=shapely.set_precision(U([p for p in polys(road) if p.area>70]),G)
-    med=[q.buffer(-.6) for q in polys(B.difference(road)) if q.area>25 and q.length>40 and q.buffer(-7.5).is_empty]
+    med=[q.buffer(-.6) for q in polys(B.difference(road)) if not(bw and q.representative_point().distance(isl)<.5) and q.area>25 and q.length>40 and q.buffer(-7.5).is_empty]
     foot=U(cl(C['foot'](B))).buffer(.01,quad_segs=1)
     water=U(cl(C['water'](B))).difference(U([road.buffer(2,quad_segs=2),bu]))
     free=B.difference(U([road,water])); grassU=U(cl(C['grass'](B)+C['woods'](B))+med); parkU=U(cl(C['parks'](B)))
     walk_=U([e['g'].buffer(e['w']/2+(4.2 if e['c'] in MAIN else 1.9),quad_segs=2) for e in E if e['c'] in BIG and not e['link']]).difference(grassU)
+    if bw: walk_=U([walk_,isl]);grassU=grassU.difference(isl)
     pave=U([foot.difference(U(med)),walk_]).intersection(free).simplify(.12); g2=U([grassU,parkU]).simplify(.2).intersection(free).difference(pave); yard=free.difference(U([pave,g2]))
     pool={};V=[];LY=[]
     def vid(x,y):
@@ -237,6 +266,11 @@ def tile(ix,iy):
             for l0 in (side(e['g'],o) if abs(o)>.01 else [e['g'].simplify(.05)]):
                 for l in lines(l0.difference(cut).intersection(B0)):
                     if l.length>2: LN.append((l.simplify(.08).coords,st))
+    if bw:
+        for l in lines(bw['line'].intersection(B0)): LN.append((l.coords,1))
+        for o in(3.5,-3.5):
+            for l in lines(bw['line'].offset_curve(o).difference(U([cut,isl.buffer(.4)])).intersection(B0)):
+                if l.length>3: LN.append((l.simplify(.08).coords,2))
     K.polylines(LN,1)
     # ---- buildings
     bl=[];parts=C['bp'](B);far=[];indU=U(cl(C['ind'](B)));shapely.prepare(indU)
@@ -442,6 +476,18 @@ if __name__=='__main__':
     if m=='one':
         setup();print('setup',time.time()-t0)
         for a in sys.argv[2:]: r=run(tuple(map(int,a.split(',')))); print(*r)
+    if m=='bus': # rebuild the tiles along the busway inside the shipped files, and its line and stops -> site/bus.json
+        setup();L=P['bus']['line'];todo=sorted({(math.floor((x+dx)/T),math.floor((y+dy)/T)) for x,y in L.segmentize(20).coords for dx in(-25,25) for dy in(-25,25)});J=json.load(open('site/city.json'));F={}
+        import multiprocessing as mp
+        with mp.Pool(4) as p:
+            for r in p.imap_unordered(run,todo,1):
+                print(*r[:4],flush=True)
+                if r[2]<0:print(r);sys.exit(1)
+        for ix,iy in todo:
+            b,o=pickle.load(open(f'{OUT}{ix}_{iy}.pkl','rb'));f=f'site/city/{ix//4}_{iy//4}.json';d=F.setdefault(f,json.load(open(f)));assert f'{ix}_{iy}' in d;d[f'{ix}_{iy}']=base64.b64encode(b).decode();far=[v for q in o['far'] for v in(q[0]-ix*T,q[1]-iy*T,*q[2:])];print(ix,iy,'far same' if far==J['far'][f'{ix}_{iy}'] else 'FAR DIFFERS')
+        for f,d in F.items():open(f,'w').write(json.dumps(d,separators=(',',':')))
+        json.dump(dict(l=[round(v*10) for x,y in L.coords for v in(x,-y)],s=[[round(z,1),k] for z,k in P['bus']['stops']]),open('site/bus.json','w'),separators=(',',':'))
+        print('files',list(F),'stops',P['bus']['stops'],'len',L.length)
     if m=='index':setup();index()
     if m=='tiles':
         import multiprocessing as mp

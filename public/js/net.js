@@ -36,6 +36,7 @@ export class Net {
     if (f.id !== d.m) { const S = CARS[f.id = d.m]; f.S = S; f.J = { W: S.W, F: S.F - S.a + S.wb / 2, B: -S.B - S.a + S.wb / 2, r: S.R, wb: S.wb, H: S.H }; f.F0 = S.F; f.hw = S.W - .02; f.hl = (S.F + S.B) / 2; f.mass = S.m; f.H = S.H; }
     { const w = d.w; if (Array.isArray(w) && w.length === 5 && fin(w[0], LIM) && fin(w[1], LIM) && fin(w[2], 1e4) && fin(w[3], 12) && fin(w[4], 5) && Math.hypot(w[0] - c[0], w[1] - c[1]) < 2e3) f.wt = w; else f.wt = null; } // out of the car and walking
     { const h = d.h; if (Array.isArray(h) && h.length === 6 && h.every(v => Number.isInteger(v) && v >= 0 && v <= 100)) { f.harm = h[0] / 100; f.dead = !!(h[1] & 1); f.dent = h[2] + h[3] + h[4] + h[5] ? h.slice(2).map(v => Math.min(1, v / 9)) : null; f.told = true; } else if (f.told) { f.harm = 0; f.dead = f.told = false; f.dent = null; } if (f.dead) f.c = BURNT; } // how badly their car is damaged
+    { const r = d.r; f.r = Array.isArray(r) && r.length === 7 && r.every(Number.isInteger) && r[0] > 0 && r[1] >= 0 && r[1] < 20 && r[3] >= 0 && r[3] < 1e13 && r[5] >= 0 && r[5] < 1e5 && r[6] >= -1 && r[6] < 1e8 ? r : null; } // racing: [race, route, host, start on the host's clock, who, metres driven, finish in ms or -1]
     if (fresh) { f.was = f.dead; this.f.set(p.peer, f); this.sync(); this.h.joined(f); }
   }
   /** Move the friends' cars, pick whose traffic is shown. Returns the clock to follow, or null. */
@@ -57,7 +58,7 @@ export class Net {
   send(dt, me) {
     if (!this.room || this.state === 'off') return; this.t += dt; this.idle += dt; if (this.t < 1 / 15) return; this.t = 0;
     const { car } = me, S = car.S, o = S.a - S.wb / 2, sn = Math.sin(car.yaw), cs = Math.cos(car.yaw), still = Math.hypot(car.vx, car.vz) < .05;
-    const p = { c: [r2(car.x + sn * o), r2(car.z + cs * o), r3(car.yaw % (Math.PI * 2)), still ? 0 : r2(car.vx + car.r * cs * o), still ? 0 : r2(car.vz - car.r * sn * o), still ? 0 : r3(car.r), r3(car.steer)], m: me.model, p: me.paint, f: (me.brake ? 1 : 0) | (me.lights ? 2 : 0) | (me.horn ? 4 : 0) | (me.playing ? 8 : 0), n: me.name, d: me.day, h: me.harm, w: me.walk ? [r2(me.walk.x), r2(me.walk.z), r3(me.walk.yaw % (Math.PI * 2)), r2(me.walk.v), me.walk.k] : null };
+    const p = { c: [r2(car.x + sn * o), r2(car.z + cs * o), r3(car.yaw % (Math.PI * 2)), still ? 0 : r2(car.vx + car.r * cs * o), still ? 0 : r2(car.vz - car.r * sn * o), still ? 0 : r3(car.r), r3(car.steer)], m: me.model, p: me.paint, f: (me.brake ? 1 : 0) | (me.lights ? 2 : 0) | (me.horn ? 4 : 0) | (me.playing ? 8 : 0), n: me.name, d: me.day, h: me.harm, r: me.race, w: me.walk ? [r2(me.walk.x), r2(me.walk.z), r3(me.walk.yaw % (Math.PI * 2)), r2(me.walk.v), me.walk.k] : null };
     const need = this.list.some(f => f.peer > this.id && f.dist < FAR + 20); // someone near may be showing our traffic
     const key = JSON.stringify(p); if (!need && key === this.last && this.idle < 2) return; this.last = key; this.idle = 0;
     this.room.presence({ ...p, t: Math.round(performance.now()), k: r2(me.clock), q: need ? me.traffic(p.c[0], p.c[1]) : null }).catch(() => {});

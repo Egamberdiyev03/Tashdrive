@@ -31,7 +31,7 @@ const paint = (g, c) => { const n = g.attributes.position.count, a = new Float32
 
 
 /** Prepares shared materials once; tile() is a generator that dresses one map tile, night() switches the lamps. */
-export function street({ scene, W, Q, std, instances, put, at, post, wall, stucco, ground, lights, night }) {
+export function street({ scene, W, Q, std, instances, put, at, post, wall, stucco, ground, lights, night, moves }) {
   const F = Q.fine, mesh = (t, m, mat, o) => { if (m.count) put(t, new THREE.Mesh(m.geometry(), mat), o); };
   const wearM = std({ map: decals(), transparent: true, depthWrite: false, vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   function* wear(t) {
@@ -113,16 +113,6 @@ export function street({ scene, W, Q, std, instances, put, at, post, wall, stucc
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3)); g.computeBoundingSphere(); put(t, new THREE.Points(g, halo), { receive: false });
   }
 
-  /* ---- traffic lights with a shared timer ---- */
-  const sigG = mergeGeometries([new THREE.CylinderGeometry(.06, .07, 3.6, 8).translate(0, 1.8, -.12), new THREE.BoxGeometry(.34, .95, .22).translate(0, 3.1, 0)]), sigM = std({ color: '#2b2f31', roughness: .5, metalness: .3 });
-  const dots = ['#ff2a1a', '#ffb000', '#19ff6a'].map((c, i) => { const m = new THREE.MeshBasicMaterial(); return { c, A: m, B: m.clone(), g: new THREE.CircleGeometry(.105, 14).translate(0, 3.4 - i * .3, .115) }; });
-  const phase = t => { t %= 40; return t < 17 ? 2 : t < 20 ? 1 : 0; }, grp = a => (Math.abs(Math.sin(a + .3)) < .7 ? 0 : 1);
-  W.dyn.push((_, t) => { const a = phase(t), b = phase(t + 20); dots.forEach((d, i) => { d.A.color.set(d.c).multiplyScalar(i === a ? 3 : .05); d.B.color.set(d.c).multiplyScalar(i === b ? 3 : .05); }); }); W.stop = g => phase(W.time.value + (g ? 20 : 0)) < 2;
-  function* signals(t) {
-    const L = lift(t.signals); t.sig = L.map(e => ({ x: e[0], z: e[2], hx: -Math.sin(e[3]), hz: -Math.cos(e[3]), g: grp(e[3]) })); if (!L.length) return; L.forEach(e => post(e[0], e[2], .12)); yield* instances(t, sigG, sigM, L, { cell: 0, far: 450, set: at });
-    for (const d of dots) for (const [m, k] of [[d.A, 0], [d.B, 1]]) yield* instances(t, d.g, m, L.filter(e => grp(e[3]) === k), { cell: 0, far: 600, set: at });
-  }
-
   /* ---- fountains, railway, barriers at the city limit ---- */
     const fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: W.time, m: { value: gl }, L: night }, vertexShader: 'attribute vec4 d;uniform float t;void main(){float a=fract(t*.55+d.z*7.31);float r=.9*a;vec3 p=vec3(d.x+cos(d.w)*r,.15+a*(1.-a)*9.,d.y+sin(d.w)*r);vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;gl_PointSize=min(40.,150./-q.z);}', fragmentShader: 'uniform sampler2D m;uniform float L;void main(){gl_FragColor=vec4(vec3(.85,.92,.95)*mix(1.,.25,L),texture2D(m,gl_PointCoord).a*.32);}' });
   function* fountains(t) {
@@ -140,7 +130,7 @@ export function street({ scene, W, Q, std, instances, put, at, post, wall, stucc
   }
 
   function* tile(t) {
-    yield* lines(t); yield* lamps(t); yield* signals(t); yield* signs(t); yield* stops(t); yield* rails(t); yield* limits(t); yield* fountains(t);
+    yield* lines(t); yield* lamps(t); yield* moves.signals(t); yield* moves.platforms(t); yield* signs(t); yield* stops(t); yield* rails(t); yield* limits(t); yield* fountains(t);
     lift(t.bench).forEach(e => post(e[0], e[2], .35)); yield* instances(t, benchG, woodM, t.bench, { far: F, shadow: Q.detail > 0, set: at }); yield* instances(t, bin, binM, lift(t.bins), { far: F, set: at });
     yield* wear(t);
   }

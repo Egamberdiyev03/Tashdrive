@@ -153,8 +153,8 @@ export class Car {
       }
       if (posts) for (const p of posts) { const nx = cx - p[0], nz = cz - p[1], d = Math.hypot(nx, nz); if (d < r + p[2] && d > 1e-4) this.push(nx / d, nz / d, r + p[2] - d, cx - nx / d * r, cz - nz / d * r, undefined, 1); }
       for (const l of [this.w.movers, park]) if (l) for (const m of l) {
-        if (m.gone || Math.abs(m.x - cx) > 5 || Math.abs(m.z - cz) > 5) continue; const ms = Math.sin(m.yaw), mc = Math.cos(m.yaw), hw = m.hw ?? .84, hl = (m.hl ?? 2.24) - hw;
-        for (const q of [hl, 0, -hl]) { const nx = cx - m.x - ms * q, nz = cz - m.z - mc * q, d = Math.hypot(nx, nz), R2 = r + hw; if (d < R2 && d > 1e-4) this.push(nx / d, nz / d, R2 - d, cx - nx / d * r, cz - nz / d * r, m); }
+        if (m.gone) continue; const far = 3 + (m.hl ?? 2.24); if (Math.abs(m.x - cx) > far || Math.abs(m.z - cz) > far) continue; const ms = Math.sin(m.yaw), mc = Math.cos(m.yaw), hw = m.hw ?? .84, hl = (m.hl ?? 2.24) - hw;
+        for (let st = hl / Math.max(1, Math.ceil(hl / 2)), q = -hl; q <= hl + .01; q += st) { const nx = cx - m.x - ms * q, nz = cz - m.z - mc * q, d = Math.hypot(nx, nz), R2 = r + hw; if (d < R2 && d > 1e-4) this.push(nx / d, nz / d, R2 - d, cx - nx / d * r, cz - nz / d * r, m); }
       }
     }
   }
@@ -164,6 +164,6 @@ export class Car {
     const cn = rz * nx - rx * nz, j = -(1 + .12) * vn / (1 / S.m + im + cn * cn / S.Iz); let ix = nx * j, iz = nz * j;
     const tx = -nz, tz = nx, vt = vx * tx + vz * tz, ct = rz * tx - rx * tz, jt = clamp(-vt / (1 / S.m + im + ct * ct / S.Iz), -.35 * j, .35 * j); ix += tx * jt; iz += tz * jt;
     this.vx += ix / S.m; this.vz += iz / S.m; this.r = clamp(this.r + (rz * ix - rx * iz) / S.Iz, -4, 4); this.hit = Math.max(this.hit, -vn); if (-vn > 1.5) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.bumps.push({ nx, nz, px, pz, dv: j / S.m, rel: -vn, m, post, l: [rx * c - rz * s, .55, rx * s + rz * c], n: [nx * c - nz * s, 0, nx * s + nz * c] }); }
-    if (m) { m.vx -= ix * im; m.vz -= iz * im; const ax = px - m.x, az = pz - m.z; m.spin = clamp((m.spin || 0) - (az * ix - ax * iz) / 2100, -3, 3); if (-vn > .6 || m.still) m.stun = 5; m.onHit?.(m); if (-vn > 2) this.w.blow?.(m, -nx, -nz, j * im, px, pz, -vn); }
+    if (m) { m.vx -= ix * im; m.vz -= iz * im; const ax = px - m.x, az = pz - m.z; m.spin = clamp((m.spin || 0) - (az * ix - ax * iz) / (m.I ?? 2100), -3, 3); if (-vn > .6 || m.still) m.stun = 5; m.onHit?.(m); if (-vn > 2) this.w.blow?.(m, -nx, -nz, j * im, px, pz, -vn); }
   }
 }

@@ -60,6 +60,12 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `public/js/crash.js` `Fire`: tutun, alanga, portlash zarralari. `public/js/main.js` `harmFx`, `explode`, `shock`, `mend`.
 - `public/js/net.js`: ixtiyoriy `h` maydoni `[shikast 0..100, 1=portlagan, old, orqa, chap, o'ng 0..9]` yoki null. `w` endi piyoda bo'lmaganda null yuboriladi.
 
+### Svetoforlar, Shota Rustaveli va poyga (2026-12-27)
+- `data/signals.py` -> `public/signals.json`: Overture/OSM svetofor nuqtalari chorrahalarga yig'iladi, har kirish yo'liga bitta ustun. `public/js/transit.js` chizadi: 44 soniyalik aylana (`lamp()`), sanoq, `W.time` soatida, shuning uchun do'stlarda bir xil. `public/js/traffic.js` to'xtash chizig'ida to'xtaydi, sekin yoki turgan mashinani yon qatordan aylanib o'tadi (`pass`).
+- Shota Rustaveli: `data/city.py bus` o'rtadagi ikki qatorli avtobus yo'lagi (yon toshlar bilan ajratilgan), har tomonda uch qator mashina va 17 ta platformani chiqaradi; yo'l bo'yidagi 20 ta kvadratni qayta yig'adi va `public/bus.json` yozadi. Avtobuslar `traffic.cars` ning 44-49 raqamlari, do'stga ham shu ro'yxatda boradi.
+- Poyga: `data/races.py` -> `public/races.json` (uchta yo'nalish, 5 metrlik nuqtalar), `public/js/race.js`. Yolg'iz: 5 ta bot. Do'st bilan: presence maydoni `r: [poyga, yo'nalish, boshlovchi, start (boshlovchining performance.now), kim, metr, marra ms yoki -1]`; qolganlar startni `f.off` bilan o'z soatiga o'tkazadi.
+- Manbalar: gazeta.uz va spot.uz dagi Shota Rustaveli loyihasi (har tomonda 3 mashina qatori, o'rtada 2 avtobus qatori).
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { street } from './street.js';
+import { transit } from './transit.js';
 import { grounded } from './look.js';
 import { landmarks } from './landmarks.js';
 import { Mesher, Grid, KERB, hash, fromB64 } from './mesh.js';
@@ -165,6 +166,7 @@ export async function buildWorld(scene, city, Q, base, step) {
       }
       for (const [x, z, a, n] of t.zebra) { const c = Math.cos(a), s = -Math.sin(a); for (let k = 0; k < n; k++) { const o = k - (n - 1) / 2; paint(x - s * o, z + c * o, c, s, 3.6, .5); } }
       for (const [x, z, a, w] of t.bars) paint(x, z, Math.cos(a), -Math.sin(a), .4, w / 10);
+      for (const [x, z, a, w] of W.stopLines(t.key)) if (!t.bars.some(b => Math.hypot(b[0] - x, b[1] - z) < 7 && Math.cos(b[2] - a) > .8)) paint(x, z, Math.cos(a), -Math.sin(a), .4, w);
       if (m.count) put(t, new THREE.Mesh(m.geometry(), markM), { far: 420 }); yield;
     }
   }
@@ -436,7 +438,8 @@ export async function buildWorld(scene, city, Q, base, step) {
 
   /* ---------- street furniture ---------- */
   await step('Ko‘cha jihozlari');
-  const furniture = street({ scene, W, Q, std, instances, put, at, post, wall, stucco, ground: lawn, lights, night, city });
+  const moves = await transit({ scene, W, Q, base, std, put, post, wall });
+  const furniture = street({ moves, scene, W, Q, std, instances, put, at, post, wall, stucco, ground: lawn, lights, night, city });
   W.setNight = v => { night.value = v; for (const [m, k] of lights) m.emissiveIntensity = k * v; furniture.night(v); };
 
   /* ---------- the rest of the city, seen from afar ---------- */
@@ -460,7 +463,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   /* ---------- streaming ---------- */
   const files = new Map(), index = new Set(Object.keys(city.far)); W.stamp = 0; W.index = index;
   const dist = (ix, iy, x, z) => Math.hypot(Math.max(ix * T - x, 0, x - ix * T - T), Math.max(-iy * T - T - z, 0, z + iy * T));
-  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
+  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=41747f32`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
   function* full(t) { yield* groundTile(t); t.ready = 1; yield* buildingTile(t); yield* treeTile(t); yield* furniture.tile(t); }
   const fresh = (key, extra) => { const [ix, iy] = key.split('_').map(Number), t = { key, ix, iy, ox: ix * T, oz: -iy * T, ...extra, group: new THREE.Group(), items: [] }; t.group.position.set(t.ox, 0, t.oz); t.group.updateMatrix(); t.group.updateMatrixWorld(true); t.group.matrixAutoUpdate = false; scene.add(t.group); return t; };
   const wipe = t => { scene.remove(t.group); for (const e of t.items) { if (e.o.isInstancedMesh) e.o.dispose(); if (!e.o.isInstancedMesh || e.o.ownGeo) e.o.geometry.dispose(); } };

@@ -102,7 +102,7 @@ const inCar = (c, x, z, r) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), 
 /** Push a person at o.x, o.z out of walls, posts and cars. Returns the car that touched them. */
 export function squeeze(W, o, r, cars) {
   for (let n = 0; n < 2; n++) { for (const s of W.walls.at(o.x, o.z) ?? []) { const [a, b] = near2(o.x, o.z, s), d = Math.hypot(a, b); if (d < r && d > 1e-5) { o.x += a / d * (r - d); o.z += b / d * (r - d); } } for (const p of W.posts.at(o.x, o.z) ?? []) { const a = o.x - p[0], b = o.z - p[1], d = Math.hypot(a, b), R = r + p[2]; if (d < R && d > 1e-5) { o.x += a / d * (R - d); o.z += b / d * (R - d); } } }
-  let hit = null; for (const c of cars) { if (c.on === false || c.gone || Math.abs(c.x - o.x) > 5 || Math.abs(c.z - o.z) > 5) continue; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = o.x - c.x, dz = o.z - c.z, f = dx * s + dz * k, l = dx * k - dz * s, a = c.hl + r - Math.abs(f), b = c.hw + r - Math.abs(l); if (a <= 0 || b <= 0) continue; const side = b < a, g = Math.sign(side ? l : f) || 1; if (side) { o.x += k * g * b; o.z -= s * g * b; } else { o.x += s * g * a; o.z += k * g * a; } hit = c; }
+  let hit = null; for (const c of cars) { if (c.on === false || c.gone || Math.abs(c.x - o.x) > 3 + (c.hl ?? 2) || Math.abs(c.z - o.z) > 3 + (c.hl ?? 2)) continue; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = o.x - c.x, dz = o.z - c.z, f = dx * s + dz * k, l = dx * k - dz * s, a = c.hl + r - Math.abs(f), b = c.hw + r - Math.abs(l); if (a <= 0 || b <= 0) continue; const side = b < a, g = Math.sign(side ? l : f) || 1; if (side) { o.x += k * g * b; o.z -= s * g * b; } else { o.x += s * g * a; o.z += k * g * a; } hit = c; }
   return hit;
 }
 
