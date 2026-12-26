@@ -1,5 +1,6 @@
 // Builds the city tile by tile while the car drives: ground, buildings, trees, street furniture, landmarks, plus the lookup structures physics needs.
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
@@ -492,7 +493,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   W.loaded = (x, z, r) => want.length > 0 && want.every(([k, , d]) => d > r || W.tiles.get(k)?.done);
   W.goto = async (x, z, r, say = () => {}) => { // blocks until everything within r is there
     plan(x, z); sx = x; sz = z; LM.update(x, z, true); const need = want.filter(w => w[2] <= r); let tries = 0;
-    for (;;) { const n = need.filter(([k]) => W.tiles.get(k)?.done).length; say(n / Math.max(1, need.length)); if (n === need.length) break; if (W.offline && ++tries > 1500) throw new Error('internet uzildi'); const work = pump(24); await new Promise(r => setTimeout(r, work ? 0 : 20)); }
+    for (;;) { const n = need.filter(([k]) => W.tiles.get(k)?.done).length; say(n / Math.max(1, need.length)); if (n === need.length) break; if (W.offline && ++tries > 1500) throw new Error(tr('internet uzildi')); const work = pump(24); await new Promise(r => setTimeout(r, work ? 0 : 20)); }
     for (const t of W.tiles.values()) for (const e of t.items) see(e);
   };
   W.stats = () => ({ tiles: W.tiles.size, far: fars.size, files: files.size, left: want.filter(([k]) => !W.tiles.get(k)?.done).length });

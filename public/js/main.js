@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Shell, Bits, Wrecks, Fire, stageOf, zone } from './crash.js';
 import { haze } from './look.js';
 import { Pace } from './pace.js';
+import { tr, put, aria } from './i18n.js';
 import { buildWorld, glb, Grid } from './world.js';
 import { CityMap } from './citymap.js';
 import { Places } from './places.js';
@@ -83,7 +84,7 @@ function setTime(k) {
   bgRT?.dispose(); envRT?.dispose(); bgRT = rt; envRT = e; skyMesh.visible = k !== 'tun';
   scene.background = k === 'tun' ? rt.texture : null; scene.environment = e.texture; scene.environmentIntensity = T.env; scene.fog = new THREE.FogExp2(T.fog, T.dens); haze(dir, T.glow[0], T.glow[1]); renderer.shadowMap.needsUpdate = true;
   sun.color.set(T.sunC); sun.intensity = T.sun; hemi.intensity = T.hemi; renderer.toneMappingExposure = T.exp;
-  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); spots?.light(T.night); if (W) W.leafGlow.value = { kun: .62, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lights.beam(T.night > 0 ? lights.mode || 1 : 0); applyLights(); carEnv?.(); $('#time').textContent = T.name; store.set('time', k);
+  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); spots?.light(T.night); if (W) W.leafGlow.value = { kun: .62, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lights.beam(T.night > 0 ? lights.mode || 1 : 0); applyLights(); carEnv?.(); put($('#time'), T.name); store.set('time', k);
 }
 
 /* ---------- the player's car ---------- */
@@ -136,13 +137,13 @@ async function sportRig(who = () => ({ steer: car.steer, brake: car.brk > .05, l
   };
 }
 async function setCar(id) {
-  const n = ++busy; model = id; store.set('car', id); showCar(true); let r; try { r = await (id === 'sport' ? sportRig() : roadRig(id)); } catch (e) { console.error(e); if (n === busy) { $('#carinfo').textContent = 'Bu mashina yuklanmadi. Internetni tekshirib, qayta tanlang.'; if (!rig) throw e; } return; }
+  const n = ++busy; model = id; store.set('car', id); showCar(true); let r; try { r = await (id === 'sport' ? sportRig() : roadRig(id)); } catch (e) { console.error(e); if (n === busy) { put($('#carinfo'), 'Bu mashina yuklanmadi. Internetni tekshirib, qayta tanlang.'); if (!rig) throw e; } return; }
   if (n !== busy) { r.dispose(); return; } // a newer choice is on its way
   if (rig) { body.remove(rig.g); rig.wheels.forEach(w => root.remove(w.st)); rig.dispose(); }
   rig = r; body.add(r.g); r.wheels.forEach(w => root.add(w.st)); if (pace) carShadow(); car.use(id); fuse = 0; const S = car.S, L0 = S.F + S.B; shade.scale.set(S.W * 2 + 1.1, 1, L0 + 1); shade.position.z = (S.F - S.B) / 2 + S.a - S.wb / 2; beam.position.set(0, S.R * 2, S.F - .1);
   r.view(cam); setPaint(+store.get('paint2', 0)); skid.last = []; if (carEnv?.rt) r.env(carEnv.rt.texture, TIMES[time].env * 1.5); snd.kind(S); showCar();
 }
-function showCar(wait) { const S = CARS[model]; $('#carname').textContent = S.name; $('#carinfo').textContent = wait ? 'Yuklanmoqda' : S.info; }
+function showCar(wait) { const S = CARS[model]; put($('#carname'), S.name); const n = parseInt(S.info); if (wait) put($('#carinfo'), 'Yuklanmoqda'); else put($('#carinfo'), S.info.replace(n, '{n}'), { n }); }
 carEnv = () => { // reflections that contain the real skyline around the start point
   if (!W) return; const rt = (renderer.shadowMap.needsUpdate = true, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })), cc = new THREE.CubeCamera(.5, 3000, rt); cc.position.set(car.x, 1.4, car.z); root.visible = false; W.view = null; W.dyn.forEach(f => f(cc.position, 0)); W.camPos.value.copy(cc.position); const tm = renderer.toneMapping; renderer.toneMapping = 0; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); renderer.toneMapping = tm;
   const e = pm.fromCubemap(rt.texture), k = TIMES[time].env * 1.5; rt.dispose(); root.visible = true; carEnv.rt?.dispose(); carEnv.rt = e; rig?.env(e.texture, k); fleet?.envMap(e.texture, k);
@@ -168,7 +169,7 @@ function callCar() { // it pulls up at the kerb next to the player
   }
   const b = asBox(); if (Math.hypot(b.x - x, b.z - z) < b.hl + .5 && reach() < .3) foot.out(car); traffic.cars.forEach(q => { if (q.on && Math.hypot(q.x - car.x, q.z - car.z) < 5.5) { q.on = false; q.z = 1e5; } });
 }
-let wLabel = ''; function walkButton() { const b = $('#walk'), far = foot?.on && (car.dead || reach() > 2.4), t = !foot?.on ? 'Tushish' : far ? 'Mashinani chaqirish' : 'Mashinaga minish', hide = !foot?.on && (!!race?.on || !!car.tum || Math.abs(car.speed) > 2.5 || !people); if (b.hidden !== hide) b.hidden = hide; if (t !== wLabel) { b.textContent = wLabel = t; b.classList.toggle('far', !!far); } }
+let wLabel = ''; function walkButton() { const b = $('#walk'), far = foot?.on && (car.dead || reach() > 2.4), t = tr(!foot?.on ? 'Tushish' : far ? 'Mashinani chaqirish' : 'Mashinaga minish'), hide = !foot?.on && (!!race?.on || !!car.tum || Math.abs(car.speed) > 2.5 || !people); if (b.hidden !== hide) b.hidden = hide; if (t !== wLabel) { b.textContent = wLabel = t; b.classList.toggle('far', !!far); } }
 
 /* ---------- skid marks and tyre smoke ---------- */
 const SK = 1400, skid = { p: new Float32Array(SK * 12), a: new Float32Array(SK * 4), i: 0, last: [] };
@@ -228,13 +229,13 @@ function crashFx(dt) {
     const v = Math.hypot(T.v.x, T.v.z); if (T.up < .5 && T.p.y < 1.1 && v > 2.5 && Math.random() < .7) bits.spark(T.p.x - T.v.x * .06, .06, T.p.z - T.v.z * .06, T.v.x * .4, T.v.z * .4, 3);
   }
   if (T && !was) { if (cam) rig.view(0); skid.last = []; } else if (!T && was) { if (cam && !car.dead) rig.view(cam); camYaw = car.yaw; } was = T;
-  if (T?.done === 'down' && car.down > 0 && car.down - dt <= 0) mates.say('Mashina ag‘darildi. Hozir g‘ildiragiga turadi');
+  if (T?.done === 'down' && car.down > 0 && car.down - dt <= 0) mates.say(tr('Mashina ag‘darildi. Hozir g‘ildiragiga turadi'));
 }
 /* ---------- smoke, fire, explosion ---------- */
 function harmFx(dt) {
-  const s = stageOf(car.harm, car.dead); if (s > stage && s < 4) mates.say(['', 'Motor tutayapti. Mashina sekinlashdi', 'Mashina qattiq shikastlandi. «Yo‘lga» tugmasi uni tuzatadi', foot?.on ? 'Mashina yonyapti, uzoqroq turing' : 'Mashina yonyapti! Hozir portlaydi'][s]); if (s === 3 && !fuse) fuse = 4.5; stage = s;
+  const s = stageOf(car.harm, car.dead); if (s > stage && s < 4) mates.say(tr(['', 'Motor tutayapti. Mashina sekinlashdi', 'Mashina qattiq shikastlandi. «Yo‘lga» tugmasi uni tuzatadi', foot?.on ? 'Mashina yonyapti, uzoqroq turing' : 'Mashina yonyapti! Hozir portlaydi'][s])); if (s === 3 && !fuse) fuse = 4.5; stage = s;
   if (s) { root.updateMatrixWorld(); CV.set(0, s === 4 ? 1 : .95, s === 4 ? 0 : car.S.F * .72).applyMatrix4(root.matrixWorld); if (s < 4 || gone < 16) fire.car(dt, CV, car.vx, car.vz, s, s === 4 ? 1 : .5); else if (gone < 40) fire.car(dt, CV, 0, 0, 2); if (s > 2 && gone < 16 && !muted && Math.random() < dt * 16) snd.crackle(); }
-  if (car.dead) { gone += dt; if (!foot?.on && gone > 5) { respawn(car.x, car.z, car.yaw); mates.say('Yangi mashina tayyor'); } } else if (fuse > 0) { const hard = car.bumps.some(b => b.rel > 9); if ((fuse -= dt) <= 0 || hard && fuse < 4) explode(); }
+  if (car.dead) { gone += dt; if (!foot?.on && gone > 5) { respawn(car.x, car.z, car.yaw); mates.say(tr('Yangi mashina tayyor')); } } else if (fuse > 0) { const hard = car.bumps.some(b => b.rel > 9); if ((fuse -= dt) <= 0 || hard && fuse < 4) explode(); }
   for (const f of net.list) { if (f.dead && !f.was) { fire.boom(f.x, f.y, f.z); bits.burst(f.x, .8, f.z, 0, 0, 16, [.04, .04, .04]); if (!muted) snd.boom(f.dist); shock(f.x, f.z, f); f.out = 0; } f.was = f.dead; f.out = (f.out ?? 0) + dt; if (f.dist < 260 && f.harm > .3) { const k = f.dead ? 0 : f.F0 * .72; CV.set(f.x + Math.sin(f.yaw) * k, f.y + 1, f.z + Math.cos(f.yaw) * k); if (!f.dead || f.out < 16) fire.car(dt, CV, f.vx, f.vz, stageOf(f.harm, f.dead), f.dead ? 1 : .5); } }
   fire.day = TIMES[time].night > .2 ? .3 : 1; fire.update(dt);
 }
@@ -248,15 +249,15 @@ function shock(x, z, by) { // the blast shoves cars and people nearby
   const near = new Set(W.movers.filter(m => !m.friend && m.on !== false)); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const m of W.parked?.at(x + i * 7, z + j * 7) ?? []) near.add(m);
   for (const m of near) { if (m.gone || m === by) continue; const dx = m.x - x, dz = m.z - z, d = Math.hypot(dx, dz) || 1; if (d > 9) continue; const k = 1 - d / 10, dv = 9 * k; m.vx = (m.vx || 0) + dx / d * dv; m.vz = (m.vz || 0) + dz / d * dv; m.stun = 6; m.onHit?.(m); W.blow(m, dx / d, dz / d, dv, m.x - dx / d, m.z - dz / d, 11 * k); }
   const fall = p => { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1; if (d > 9 || p.down) return false; p.down = .01; p.vx = dx / d * (9 - d) * .9; p.vz = dz / d * (9 - d) * .9; p.fy = Math.atan2(dx, dz); return true; };
-  for (const p of crowd?.l ?? []) if (p.on) fall(p); if (foot?.on && fall(foot)) mates.say('Portlash sizni yiqitdi'); if (by !== car && !car.dead) { const dx = car.x - x, dz = car.z - z, d = Math.hypot(dx, dz) || 1; if (d < 9) { const k = 1 - d / 10; car.vx += dx / d * 7 * k; car.vz += dz / d * 7 * k; car.hurt(4 + 12 * k); shake = 3 * k; } }
+  for (const p of crowd?.l ?? []) if (p.on) fall(p); if (foot?.on && fall(foot)) mates.say(tr('Portlash sizni yiqitdi')); if (by !== car && !car.dead) { const dx = car.x - x, dz = car.z - z, d = Math.hypot(dx, dz) || 1; if (d < 9) { const k = 1 - d / 10; car.vx += dx / d * 7 * k; car.vz += dz / d * 7 * k; car.hurt(4 + 12 * k); shake = 3 * k; } }
 }
 function mend() { car?.mend(); fuse = gone = stage = 0; dents = [0, 0, 0, 0]; if (rig) { rig.burn?.(false); rig.paint(PAINT[+store.get('paint2', 0)] ?? PAINT[0]); } rig?.shell?.repair(); rig?.wheels.forEach(w => { w.bend = 0; }); }
 const mc = $('#map').getContext('2d');
 let going = false;
 async function travel(x, z, name, mate) { // start somewhere else in the city
-  if (going) return; if (race?.on && !race.moving) race.quit(); mend(); const afoot = foot?.on; if (afoot) stepIn(); going = true; const box = $('#go2'), tx = $('#go2 b'), bar = $('#go2 i'); box.hidden = false; tx.textContent = name ? name + ' tomon' : 'Yo‘lga chiqdik'; const was = [car.x, car.z];
-  try { await W.goto(x, z, Math.min(Q.load, 300), k => { bar.style.width = Math.round(k * 100) + '%'; }); car.x = x; car.z = z; nearN = -1; mini = null; if (!mate || !besideMate(mate)) respawn(x, z, null); traffic.px = 1e9; traffic.cars.forEach(c => { c.on = false; c.z = 1e5; }); traffic.update(.016, car, true); $('#street').textContent = nearest(car.x, car.z, r => r.n)?.r.n ?? name ?? 'Toshkent'; store.set('at', [car.x, car.z].map(Math.round).join()); place(); carEnv?.(); if (afoot && !mate) stepOut(); crowd?.update(.016, who(), [], true); pace?.hold(); last = performance.now(); }
-  catch (e) { console.error(e); car.x = was[0]; car.z = was[1]; await W.goto(car.x, car.z, 60).catch(() => {}); $('#street').textContent = 'Bu joy yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.'; }
+  if (going) return; if (race?.on && !race.moving) race.quit(); mend(); const afoot = foot?.on; if (afoot) stepIn(); going = true; const box = $('#go2'), tx = $('#go2 b'), bar = $('#go2 i'); box.hidden = false; tx.textContent = name ? tr('{name} tomon', { name }) : tr('Yo‘lga chiqdik'); const was = [car.x, car.z];
+  try { await W.goto(x, z, Math.min(Q.load, 300), k => { bar.style.width = Math.round(k * 100) + '%'; }); car.x = x; car.z = z; nearN = -1; mini = null; if (!mate || !besideMate(mate)) respawn(x, z, null); traffic.px = 1e9; traffic.cars.forEach(c => { c.on = false; c.z = 1e5; }); traffic.update(.016, car, true); $('#street').textContent = nearest(car.x, car.z, r => r.n)?.r.n ?? name ?? tr('Toshkent'); store.set('at', [car.x, car.z].map(Math.round).join()); place(); carEnv?.(); if (afoot && !mate) stepOut(); crowd?.update(.016, who(), [], true); pace?.hold(); last = performance.now(); }
+  catch (e) { console.error(e); car.x = was[0]; car.z = was[1]; await W.goto(car.x, car.z, 60).catch(() => {}); put($('#street'), 'Bu joy yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.'); }
   box.hidden = true; going = false;
 }
 function besideMate(f) { // a car length and a half behind the friend, on the same road
@@ -322,7 +323,7 @@ function sunFollow() { // snap the shadow box to whole texels so edges do not cr
 }
 export function tick(dt, draw = true) {
   if (slow > 0 && !net.list.length) { slow -= dt; dt *= .42; }
-  clock += dt; W.time.value = clock; if (going) return; const P = who(), F = foot?.on; W.update(P.x, P.z, P.vx, P.vz); if (!W.tiles.get(Math.floor(P.x / 500) + '_' + Math.floor(-P.z / 500))?.ready) { car.vx = car.vz = 0; dt = 1e-4; $('#street').textContent = W.offline ? 'Internet uzildi, yo‘l kutilmoqda' : 'Yo‘l yuklanmoqda'; } // wait for the ground
+  clock += dt; W.time.value = clock; if (going) return; const P = who(), F = foot?.on; W.update(P.x, P.z, P.vx, P.vz); if (!W.tiles.get(Math.floor(P.x / 500) + '_' + Math.floor(-P.z / 500))?.ready) { car.vx = car.vz = 0; dt = 1e-4; $('#street').textContent = tr(W.offline ? 'Internet uzildi, yo‘l kutilmoqda' : 'Yo‘l yuklanmoqda'); } // wait for the ground
   const inp = playing && !F ? input.read(dt) : { steer: 0, gas: 0, brake: 0, hand: true, direct: false }; inp.sens = SENS[sens]; if (race?.hold) { inp.gas = 0; inp.hand = true; inp.brake = 0; }
   car.update(dt, forced.drive?.(clock, car) ?? inp); if (car.hit > .8) { snd.hit(car.hit); shake = Math.min(3, car.hit * .4); } crashFx(dt); harmFx(dt); wrecks.update(dt); bits.update(dt); spots?.update(dt, P.x, P.z);
   if (F) { traffic.also[0] = asBox(); foot.update(dt, forced.steps?.(clock, foot) ?? (playing ? input.walk(dt) : { x: 0, y: 0, lx: 0, ly: 0 }), [...W.movers, own]); }
@@ -339,7 +340,7 @@ function loop(now) {
 }
 const me = { get car() { return car; }, get model() { return model; }, get paint() { return +store.get('paint2', 0) || 0; }, get brake() { return car.brk > .05; }, get lights() { return lightsOn; }, get high() { return lights.mode === 2; }, get sig() { return lights.sig; }, get horn() { return horning; }, get playing() { return playing; }, get name() { return mates.name; }, get day() { return time; }, get clock() { return clock; }, traffic: (x, z) => traffic.pack(x, z), get harm() { return car.harm > .004 ? [Math.round(car.harm * 100), car.dead ? 1 : 0, ...dents.map(v => Math.round(v * 9))] : null; }, get race() { return race?.pack ?? null; }, get walk() { return foot?.on ? foot : null; } };
 const actions = {
-  mate() { const f = [...net.list].sort((a, b) => a.dist - b.dist)[0]; if (f) toMate(f); }, walk() { if (!people || going) return; if (race?.on && race.state !== 'end') { mates.say('Poyga paytida mashinadan tushib bo‘lmaydi'); return; } if (!foot.on) { if (Math.abs(car.speed) > 2.5 || car.tum) { mates.say('Avval mashinani to‘xtating'); return; } stepOut(); } else if (!car.dead && reach() < 2.4) stepIn(); else callCar(); }, camera() { if (foot?.on) { cam = cam === 1 ? 0 : 1; return; } cam = (cam + 1) % 3; rig.view(cam); camYaw = car.yaw; }, reset() { if (foot?.on) callCar(); else respawn(car.x, car.z, car.yaw); }, lights() { lights.beam((lights.mode + 1) % 3); applyLights(); }, low() { lights.beam(lights.mode === 1 ? 0 : 1); applyLights(); }, high() { lights.beam(lights.mode === 2 ? 1 : 2); applyLights(); }, left() { lights.turn(1); }, right() { lights.turn(2); }, hazard() { lights.warn(); }, mute() { muted = !muted; $('#mute').setAttribute('aria-pressed', muted); $('#mute').textContent = muted ? 'Ovoz o‘chiq' : 'Ovoz'; },
+  mate() { const f = [...net.list].sort((a, b) => a.dist - b.dist)[0]; if (f) toMate(f); }, walk() { if (!people || going) return; if (race?.on && race.state !== 'end') { mates.say(tr('Poyga paytida mashinadan tushib bo‘lmaydi')); return; } if (!foot.on) { if (Math.abs(car.speed) > 2.5 || car.tum) { mates.say(tr('Avval mashinani to‘xtating')); return; } stepOut(); } else if (!car.dead && reach() < 2.4) stepIn(); else callCar(); }, camera() { if (foot?.on) { cam = cam === 1 ? 0 : 1; return; } cam = (cam + 1) % 3; rig.view(cam); camYaw = car.yaw; }, reset() { if (foot?.on) callCar(); else respawn(car.x, car.z, car.yaw); }, lights() { lights.beam((lights.mode + 1) % 3); applyLights(); }, low() { lights.beam(lights.mode === 1 ? 0 : 1); applyLights(); }, high() { lights.beam(lights.mode === 2 ? 1 : 2); applyLights(); }, left() { lights.turn(1); }, right() { lights.turn(2); }, hazard() { lights.warn(); }, mute() { muted = !muted; $('#mute').setAttribute('aria-pressed', muted); },
   horn() { horning = true; snd.horn(true); if (touch) setTimeout(() => actions.hornOff(), 450); }, hornOff() { horning = false; snd.horn(false); }, time() { const k = Object.keys(TIMES); setTime(k[(k.indexOf(time) + 1) % 3]); syncTime(); },
   map() { if (!going) plan.open(foot?.on ? { x: foot.x, z: foot.z, yaw: foot.look } : car); },
   menu() { playing = false; if (race?.on) race.quit(); if (foot?.on) stepIn(); if (cam) { cam = 0; rig.view(0); } document.body.classList.remove('play'); },
@@ -349,14 +350,14 @@ const syncTime = () => document.querySelectorAll('#times button').forEach(b => b
 
 /* ---------- boot ---------- */
 async function boot() {
-  const bar = $('#bar i'), msg = $('#msg'); let done = 0; const step = async t => { done++; bar.style.width = Math.min(97, 4 + done * 4) + '%'; if (t) msg.textContent = t; await new Promise(r => setTimeout(r)); };
+  const bar = $('#bar i'), msg = $('#msg'); let done = 0; const step = async t => { done++; bar.style.width = Math.min(97, 4 + done * 4) + '%'; if (t) put(msg, t); await new Promise(r => setTimeout(r)); };
   const res = await fetch(base + 'city.json'); if (!res.ok) throw new Error('xarita ' + res.status); city = await res.json(); try { await document.fonts.load('700 20px Overpass'); } catch {}
   const skies = loadSky();
-  W = await buildWorld(scene, city, Q, base, step); msg.textContent = 'Mashinalar'; await step();
+  W = await buildWorld(scene, city, Q, base, step); put(msg, 'Mashinalar'); await step();
   const models = await Promise.all(IDS.map(id => loadModel(base, id, 1024, Q.detail ? 1024 : 512))); fleet = new Fleet(scene, models, Q, glowT); parked = new Parked(W, Grid, models); traffic = new Traffic(scene, W, forced.cars ?? Q.cars, fleet, glowT); traffic.sig = signals; W.onTile.push(t => { parked.add(t); traffic.add(t); }); W.offTile.push(t => traffic.remove(t));
   fire = new Fire(scene, Q.detail ? 230 : 120); bits = new Bits(scene, W); wrecks = new Wrecks(W, bits); W.blow = (...a) => wrecks.blow(...a); W.guest = () => !!net?.lead;
   try { const r = await fetch(base + 'places.json'); if (!r.ok) throw new Error('places ' + r.status); spots = new Places(scene, W, await r.json(), Q.detail); } catch (e) { console.error(e); }
-  msg.textContent = 'Odamlar'; try { people = await People.load(base, scene, Q, glowT); crowd = new Crowd(people, W, traffic, forced.folk ?? Q.folk); foot = new Walker(people, W, snd); crowd.onKnock = () => snd.hit(4); foot.onDown = () => mates.say('Mashina turtib yubordi. Ehtiyot bo‘ling'); } catch (e) { console.error(e); people = null; } await step(); // without them the game still runs
+  put(msg, 'Odamlar'); try { people = await People.load(base, scene, Q, glowT); crowd = new Crowd(people, W, traffic, forced.folk ?? Q.folk); foot = new Walker(people, W, snd); crowd.onKnock = () => snd.hit(4); foot.onDown = () => mates.say(tr('Mashina turtib yubordi. Ehtiyot bo‘ling')); } catch (e) { console.error(e); people = null; } await step(); // without them the game still runs
   net = new Net(PAINT, { joined: f => { traffic.guests(net.list); mates.joined(f); }, left: f => { traffic.guests(net.list); mates.left(f); }, changed: () => { traffic.guests(net.list); mates.status(); } });
   mates = new Mates({ net, scene, store, go: toMate, honk: () => { if (!horning && playing && !muted) { snd.horn(true); setTimeout(() => { if (!horning) snd.horn(false); }, 380); } }, sport: q => sportRig(() => ({ steer: q.st, brake: q.br, lights: q.lights })), dz: S => S.a - S.wb / 2 });
   try { const r = await fetch(base + 'races.json'); if (!r.ok) throw new Error('races ' + r.status); race = new Race({ scene, W, fleet, traffic, net, mates, store, car: () => car, top: () => car.S.vmax ?? 47, drive: (x, z, n) => travel(x, z, n), place: (x, z, yaw) => { mend(); car.place(x, z, yaw); parked?.clear(x, z, 6); camYaw = yaw; skid.last = []; place(); }, say: t => mates.say(t), play: () => { if (foot?.on) stepIn(); plan?.close(); if (!playing) $('#go').click(); }, beep: hz => { if (!muted) snd.beep(hz); }, ids: IDS, paints: PAINT.map(c => { const q = new THREE.Color(c); return [q.r, q.g, q.b]; }) }, await r.json()); } catch (e) { console.error(e); $('#race').hidden = true; }
@@ -372,9 +373,9 @@ async function boot() {
   await skies; await step('Yorug‘lik'); place(); pace = new Pace({ base: Math.min(devicePixelRatio || 1, Q.dpr), cap: Math.min(devicePixelRatio || 1, Q.dpr * 1.6), min: .5, apply: settle, store: { get: (k, d) => forced.pace ?? store.get(k + '-' + level, d), set: (k, v) => store.set(k + '-' + level, v) } }); resize(); addEventListener('resize', resize); const t0 = forced.time ?? store.get('time', 'kun'); setTime(TIMES[t0] ? t0 : 'kun'); syncTime();
   plan = new CityMap($('#city'), city, (x, z, n) => travel(x, z, n), spots?.d); plan.friends = () => net.list; $('#where').onclick = () => plan.open(car); net.start();
   input = new Input(document, a => playing && actions[a]?.());
-  $('#paint').innerHTML = PAINT.map((c, i) => `<button style="background:${c}" aria-label="Rang ${i + 1}" aria-pressed="false"></button>`).join(''); document.querySelectorAll('#paint button').forEach((b, i) => b.onclick = () => setPaint(i)); setPaint(+store.get('paint2', 0));
+  $('#paint').innerHTML = PAINT.map((c, i) => `<button style="background:${c}" aria-pressed="false"></button>`).join(''); document.querySelectorAll('#paint button').forEach((b, i) => { b.onclick = () => setPaint(i); aria(b, 'Rang {n}', { n: i + 1 }); }); setPaint(+store.get('paint2', 0));
   const turn = d => setCar(ORDER[(ORDER.indexOf(model) + d + ORDER.length) % ORDER.length]); $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
-  const ws = $('#who'), pw = i => { store.set('who', i); [...ws.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }; if (people) { ws.innerHTML = people.p.map((q, i) => `<button style="background-image:url(${base}people/${q.id}t.webp)" aria-label="Odam ${i + 1}"></button>`).join(''); [...ws.children].forEach((b, i) => { b.onclick = () => pw(i); }); pw(+store.get('who', 0) % people.p.length); } else ws.parentElement.remove();
+  const ws = $('#who'), pw = i => { store.set('who', i); [...ws.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }; if (people) { ws.innerHTML = people.p.map((q, i) => `<button style="background-image:url(${base}people/${q.id}t.webp)"></button>`).join(''); [...ws.children].forEach((b, i) => { b.onclick = () => pw(i); aria(b, 'Odam {n}', { n: i + 1 }); }); pw(+store.get('who', 0) % people.p.length); } else ws.parentElement.remove();
   document.querySelectorAll('#times button').forEach(b => b.onclick = () => { setTime(b.dataset.t); syncTime(); });
   document.querySelectorAll('#sens button').forEach(b => { const s = () => document.querySelectorAll('#sens button').forEach(q => q.setAttribute('aria-pressed', q.dataset.s === sens)); b.onclick = () => { sens = b.dataset.s; store.set('sens', sens); s(); }; s(); });
   document.querySelectorAll('#gfx button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.g === level); b.onclick = () => { if (b.dataset.g !== level) { store.set('gfx', b.dataset.g); location.reload(); } }; });
@@ -384,5 +385,5 @@ async function boot() {
   if (forced.manual) { window.game = { get race() { return race; }, get rig() { return rig; }, fire, explode, me, bits, wrecks, root, spots, get plan() { return plan; }, crowd, foot, people, stepOut, stepIn, get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Videokarta to‘xtab qoldi. Sahifani yangilang yoki grafikani «Past» qiling.'); });
-function fail(t) { $('#msg').textContent = t; document.body.classList.remove('ready', 'play'); document.body.classList.add('bad'); }
-boot().catch(e => { console.error(e); fail('O‘yin ochilmadi: ' + e.message); });
+function fail(t, v) { put($('#msg'), t, v); document.body.classList.remove('ready', 'play'); document.body.classList.add('bad'); }
+boot().catch(e => { console.error(e); fail('O‘yin ochilmadi: {why}', { why: e.message }); });

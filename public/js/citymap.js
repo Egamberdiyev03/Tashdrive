@@ -1,20 +1,23 @@
 // Full-screen plan of Tashkent: metro lines, named places, search; pan, zoom, tap to start there.
 import { KINDS } from './places.js';
+import { tr, put, dist, onLang } from './i18n.js';
 // one spelling for search: Latin letters, no apostrophes, Cyrillic turned into Latin, h and x alike
 const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
 const plain = t => t.toLowerCase().normalize('NFC').replace(/[а-яёўқғҳ]/g, c => CYR[c]).replace(/[‘’'`ʻʼ]/g, '').replace(/x/g, 'h').replace(/[^a-z0-9 ]/g, ' ');
+// looser key, so Russian and English spellings meet the Uzbek one: Чиланзар, Chilonzor; Ташкент Сити, Tashkent City
+const loose = t => t.replace(/c(?=[iey])/g, 's').replace(/c(?!h)/g, 'k').replace(/o/g, 'a').replace(/y/g, 'i');
 export class CityMap {
   constructor(el, city, go, data = { p: [], m: [] }) {
     this.D = data; this.f = 'top'; this.q0 = ''; this.el = el; this.city = city; this.go = go; this.c = el.querySelector('canvas'); this.g = this.c.getContext('2d'); this.k = 0; this.x = 0; this.y = 0; this.me = null; this.pt = new Map(); this.T = city.t; this.has = new Set(Object.keys(city.far));
     const box = el.querySelector('#places'), find = box.querySelector('input'), chips = box.querySelector('nav'), list = box.querySelector('div'); this.K = [['top', 'Mashhur joylar'], ['metro', 'Metro'], ...Object.entries(KINDS).map(([k, v]) => [k, v[0]])];
-    this.st = data.m.flatMap(m => m.s.map(([n, x, y]) => [n, 'metro', x, y, 2, , m])); const all = [...data.p, ...this.st]; for (const p of all) p.k = plain(p[0]);
+    this.st = data.m.flatMap(m => m.s.map(([n, x, y]) => [n, 'metro', x, y, 2, , m])); const all = [...data.p, ...this.st]; for (const p of all) { p.k = plain(p[0]); p.l = loose(p.k); }
     const fill = () => {
-      const q = plain(this.q0).trim(); this.vis = q ? all.filter(p => p.k.includes(q)).sort((a, c) => a.k.indexOf(q) - c.k.indexOf(q) || c[4] - a[4]) : this.f === 'top' ? data.p.filter(p => p[4] > 1) : this.f === 'metro' ? this.st : data.p.filter(p => p[1] === this.f); list.textContent = ''; let line = null;
+      const q = plain(this.q0).trim(), l = loose(q), at = p => { const i = p.k.indexOf(q); return i < 0 ? 99 + p.l.indexOf(l) : i; }; this.vis = q ? all.filter(p => p.l.includes(l)).sort((a, c) => at(a) - at(c) || c[4] - a[4]) : this.f === 'top' ? data.p.filter(p => p[4] > 1) : this.f === 'metro' ? this.st : data.p.filter(p => p[1] === this.f); list.textContent = ''; let line = null;
       if (!q && this.f === 'top') for (const [n, x, y] of city.places) list.append(this.row(n, null, () => this.pick(x, y, n)));
       for (const p of this.vis.slice(0, 160)) { if (p[6] && p[6] !== line && !q) { line = p[6]; const h = document.createElement('h3'); h.textContent = line.n; h.style.color = line.c; list.append(h); } if (!q && this.f === 'top' && city.places.some(c => plain(c[0]) === p.k)) continue; list.append(this.row(p[0], p[6]?.c ?? KINDS[p[1]][1], () => this.pick(...this.door(p), p[0]))); }
-      if (!list.children.length) { const e = document.createElement('p'); e.textContent = 'Bunday joy topilmadi'; list.append(e); } list.scrollTop = list.scrollLeft = 0; [...chips.children].forEach((c, i) => c.setAttribute('aria-pressed', !q && this.K[i][0] === this.f)); if (!el.hidden) this.later();
+      if (!list.children.length) { const e = document.createElement('p'); list.append(e); put(e, 'Bunday joy topilmadi'); } list.scrollTop = list.scrollLeft = 0; [...chips.children].forEach((c, i) => c.setAttribute('aria-pressed', !q && this.K[i][0] === this.f)); if (!el.hidden) this.later();
     };
-    for (const [k, n] of this.K) { const c = document.createElement('button'); c.textContent = n; c.onclick = () => { this.f = k; this.q0 = find.value = ''; fill(); if (k === 'metro') { this.k = Math.min(innerWidth, innerHeight * 1.5) / 24000; this.x = -1500; this.y = 2200; this.later(); } }; chips.append(c); }
+    for (const [k, n] of this.K) { const c = document.createElement('button'); put(c, n); c.onclick = () => { this.f = k; this.q0 = find.value = ''; fill(); if (k === 'metro') { this.k = Math.min(innerWidth, innerHeight * 1.5) / 24000; this.x = -1500; this.y = 2200; this.later(); } }; chips.append(c); } onLang(() => { if (!el.hidden) this.draw(); });
     find.oninput = () => { this.q0 = find.value; fill(); }; fill();
     el.querySelector('#shut').onclick = () => this.close(); addEventListener('keydown', e => { if (e.key === 'Escape') this.close(); }); addEventListener('resize', () => { if (!el.hidden) this.draw(); });
     const path = l => { const p = new Path2D(); for (const r of l) { for (let i = 0; i < r.length; i += 2) p[i ? 'lineTo' : 'moveTo'](r[i], -r[i + 1]); p.closePath(); } return p; };
@@ -54,8 +57,8 @@ export class CityMap {
     }
     for (const f of this.friends?.() ?? []) { const p = f.w ?? f, [a0, b0] = at(p.x, -p.z), a = Math.max(w > h && w > 600 ? 312 : 30, Math.min(w - 30, a0)), b = Math.max(w > h ? 118 : 250, Math.min(h - 50, b0)), out = a !== a0 || b !== b0; // a friend outside the picture waits at its edge, with an arrow and the distance
       g.fillStyle = '#ffd23e'; g.strokeStyle = '#0d1a22'; g.lineWidth = 2.5; g.beginPath(); if (out) { const q = Math.atan2(b0 - b, a0 - a); for (const [r, t] of [[17, 0], [11, 2.3], [11, -2.3]]) g.lineTo(a + Math.cos(q + t) * r, b + Math.sin(q + t) * r); g.closePath(); } else g.arc(a, b, 9, 0, 7); g.fill(); g.stroke();
-      const T = out && this.me ? `${f.name}, ${(D => D < 950 ? Math.round(D / 10) * 10 + ' m' : (D / 1000).toFixed(1).replace('.', ',') + ' km')(Math.hypot(p.x - this.me.x, p.z - this.me.z))}` : f.name; g.font = '700 16px Overpass, Arial'; const tw = g.measureText(T).width / 2 + 9, c = Math.min(w - tw - 8, Math.max(tw + 8, a)); g.beginPath(); g.roundRect(c - tw, b - 40, tw * 2, 24, 7); g.fill(); g.stroke(); g.fillStyle = '#0d1a22'; g.fillText(T, c, b - 27); }
+      const T = out && this.me ? `${f.name}, ${dist(Math.hypot(p.x - this.me.x, p.z - this.me.z))}` : f.name; g.font = '700 16px Overpass, Arial'; const tw = g.measureText(T).width / 2 + 9, c = Math.min(w - tw - 8, Math.max(tw + 8, a)); g.beginPath(); g.roundRect(c - tw, b - 40, tw * 2, 24, 7); g.fill(); g.stroke(); g.fillStyle = '#0d1a22'; g.fillText(T, c, b - 27); }
     if (this.me) { const [a, b] = at(this.me.x, -this.me.z); g.save(); g.translate(a, b); g.rotate(Math.PI - this.me.yaw); g.fillStyle = '#ff5a36'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-    if (this.note) { const [a, b] = at(this.note[0], this.note[1]); text('Bu yer shahar chegarasidan tashqarida', a, b, '700 16px Overpass, Arial', '#ffb39f'); }
+    if (this.note) { const [a, b] = at(this.note[0], this.note[1]); text(tr('Bu yer shahar chegarasidan tashqarida'), a, b, '700 16px Overpass, Arial', '#ffb39f'); }
   }
 }

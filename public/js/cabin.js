@@ -1,4 +1,5 @@
 // Driver's view: dashboard, live gauges, screen, steering wheel, pillars and doors sized from the model's own windscreen.
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 const V = THREE.Vector3;
 const STYLE = {
@@ -54,9 +55,9 @@ export function cabin(J, S, mapCanvas) {
       sw.rotation.z = -car.steer * 8; gm.emissiveIntensity = night > .2 ? .75 : 2.6; if (sm) sm.emissiveIntensity = night > .2 ? .4 : 1.6; if (tick++ % 4) return; if (mt) mt.needsUpdate = true;
       const v = Math.abs(car.speed) * 3.6; g.fillStyle = '#06080a'; g.fillRect(0, 0, 768, 288); g.textAlign = 'center'; g.textBaseline = 'middle';
       if (st.lcd) {
-        const q = ev ? Math.min(1, car.thr) : Math.min(1, car.rpm / 7000); g.fillStyle = '#fff'; g.font = '700 132px Overpass, Arial'; g.fillText(Math.round(v), 384, 138); g.font = '600 26px Overpass, Arial'; g.fillStyle = '#9fb7c4'; g.fillText('km/soat', 384, 222);
-        for (const [x, d, p, t] of [[150, 1, q, ev ? 'QUVVAT' : 'AYL/DAQ'], [618, -1, ev ? .78 : .62, ev ? 'BATAREYA' : 'YOQILG‘I']]) { g.lineWidth = 16; g.strokeStyle = '#1d2a31'; g.beginPath(); g.arc(x, 146, 96, Math.PI * .75, Math.PI * 2.25); g.stroke(); g.strokeStyle = d > 0 ? '#39b6ff' : '#4fd08a'; g.beginPath(); g.arc(x, 146, 96, Math.PI * .75, Math.PI * (.75 + 1.5 * p)); g.stroke(); g.fillStyle = '#9fb7c4'; g.font = '600 20px Overpass, Arial'; g.fillText(t, x, 236); g.fillStyle = '#fff'; g.font = '700 40px Overpass, Arial'; g.fillText(d > 0 ? gear : Math.round(p * 100) + '%', x, 148); }
-      } else { if (st.plain) { dial(384, v, vmaxDial, 20, { t: 'km/soat' }); } else { dial(200, car.rpm, 8000, 1000, { t: 'x1000', f: i => i / 1000 }, 6500); dial(568, v, vmaxDial, 20, { t: 'km/soat', skip: 1 }); } g.fillStyle = '#fff'; g.font = '700 38px Overpass, Arial'; g.fillText(gear, st.plain ? 620 : 384, 250); }
+        const q = ev ? Math.min(1, car.thr) : Math.min(1, car.rpm / 7000); g.fillStyle = '#fff'; g.font = '700 132px Overpass, Arial'; g.fillText(Math.round(v), 384, 138); g.font = '600 26px Overpass, Arial'; g.fillStyle = '#9fb7c4'; g.fillText(tr('km/soat'), 384, 222);
+        for (const [x, d, p, t] of [[150, 1, q, tr(ev ? 'QUVVAT' : 'AYL/DAQ')], [618, -1, ev ? .78 : .62, tr(ev ? 'BATAREYA' : 'YOQILG‘I')]]) { g.lineWidth = 16; g.strokeStyle = '#1d2a31'; g.beginPath(); g.arc(x, 146, 96, Math.PI * .75, Math.PI * 2.25); g.stroke(); g.strokeStyle = d > 0 ? '#39b6ff' : '#4fd08a'; g.beginPath(); g.arc(x, 146, 96, Math.PI * .75, Math.PI * (.75 + 1.5 * p)); g.stroke(); g.fillStyle = '#9fb7c4'; g.font = '600 20px Overpass, Arial'; g.fillText(t, x, 236); g.fillStyle = '#fff'; g.font = '700 40px Overpass, Arial'; g.fillText(d > 0 ? gear : Math.round(p * 100) + '%', x, 148); }
+      } else { if (st.plain) { dial(384, v, vmaxDial, 20, { t: tr('km/soat') }); } else { dial(200, car.rpm, 8000, 1000, { t: 'x1000', f: i => i / 1000 }, 6500); dial(568, v, vmaxDial, 20, { t: tr('km/soat'), skip: 1 }); } g.fillStyle = '#fff'; g.font = '700 38px Overpass, Arial'; g.fillText(gear, st.plain ? 620 : 384, 250); }
       ct.needsUpdate = true;
     },
     dispose() { G.traverse(o => { o.geometry?.dispose(); }); ct.dispose(); mt?.dispose(); },

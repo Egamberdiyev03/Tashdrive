@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CARS } from './car.js';
 import { Room, newRoom, roomCode } from './room.js';
+import { tr } from './i18n.js';
 import { People } from './people.js';
 
 const LIM = 3e4, NEAR = 200, FAR = 270, MAX = 8, fin = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
@@ -32,7 +33,7 @@ export class Net {
     const now = performance.now(); let f = this.f.get(p.peer), fresh = false;
     if (!f) { if (this.f.size >= MAX) return; f = { peer: p.peer, x: c[0], z: c[1], y: 0, yaw: c[2], vx: 0, vz: 0, v: 0, rot: 0, st: 0, br: 0, on: true, friend: true, off: 1e18, T: -1 }; fresh = true; }
     if (d.t === f.T) return; const lag = now - d.t; f.off = d.t < f.T ? lag : Math.min(f.off + .3, lag); f.T = d.t; f.at = d.t + f.off - 100; // steadiest arrival so far sets the clock difference; a tenth of a second is the usual way across
-    f.s = c; f.fl = d.f | 0; f.name = clean(d.n) || 'Do‘st'; f.mine = !!p.isMe; f.paint = Math.min(this.P.length - 1, Math.max(0, d.p | 0)); f.c = this.P[f.paint]; f.day = typeof d.d === 'string' ? d.d : ''; f.clock = fin(d.k, 1e9) ? d.k : null; f.q = Array.isArray(d.q) && d.q.length <= 300 && d.q.every(v => fin(v, 1e5)) ? d.q : null;
+    f.s = c; f.fl = d.f | 0; f.name = clean(d.n) || tr('Do‘st'); f.mine = !!p.isMe; f.paint = Math.min(this.P.length - 1, Math.max(0, d.p | 0)); f.c = this.P[f.paint]; f.day = typeof d.d === 'string' ? d.d : ''; f.clock = fin(d.k, 1e9) ? d.k : null; f.q = Array.isArray(d.q) && d.q.length <= 300 && d.q.every(v => fin(v, 1e5)) ? d.q : null;
     if (f.id !== d.m) { const S = CARS[f.id = d.m]; f.S = S; f.J = { W: S.W, F: S.F - S.a + S.wb / 2, B: -S.B - S.a + S.wb / 2, r: S.R, wb: S.wb, H: S.H }; f.F0 = S.F; f.hw = S.W - .02; f.hl = (S.F + S.B) / 2; f.mass = S.m; f.H = S.H; }
     { const w = d.w; if (Array.isArray(w) && w.length === 5 && fin(w[0], LIM) && fin(w[1], LIM) && fin(w[2], 1e4) && fin(w[3], 12) && fin(w[4], 5) && Math.hypot(w[0] - c[0], w[1] - c[1]) < 2e3) f.wt = w; else f.wt = null; } // out of the car and walking
     { const h = d.h; if (Array.isArray(h) && h.length === 6 && h.every(v => Number.isInteger(v) && v >= 0 && v <= 100)) { f.harm = h[0] / 100; f.dead = !!(h[1] & 1); f.dent = h[2] + h[3] + h[4] + h[5] ? h.slice(2).map(v => Math.min(1, v / 9)) : null; f.told = true; } else if (f.told) { f.harm = 0; f.dead = f.told = false; f.dent = null; } if (f.dead) f.c = BURNT; } // how badly their car is damaged

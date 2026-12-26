@@ -1,8 +1,8 @@
 // What the player sees of friends: name over the car, distance buttons, menu status, the sports car model.
 import * as THREE from 'three';
 import { roomLink } from './room.js';
+import { tr, put, dist, onLang } from './i18n.js';
 const $ = s => document.querySelector(s);
-const far = d => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km');
 
 export class Mates {
   constructor(o) {
@@ -11,28 +11,29 @@ export class Mates {
     // A page cannot send invitations and neither can the Claude phone app, so this explains how to do it in a browser.
     const how = $('#how'), steps = $('#steps'), link = $('#link'), copy = $('#copy'); how.onclick = () => { steps.hidden = !steps.hidden; how.setAttribute('aria-expanded', !steps.hidden); };
     if (!window.claude) { // on the public site a link is enough
-      $('#duo').classList.add('pub'); $('#steps p').textContent = 'Shu havolani do‘stingizga yuboring:';
-      how.onclick = async () => { await this.net.invite(); link.value = roomLink(); steps.hidden = false; how.setAttribute('aria-expanded', true); if (navigator.share) navigator.share({ title: document.title, text: 'Toshkentda birga haydaymiz', url: link.value }).catch(() => {}); };
+      $('#duo').classList.add('pub'); put($('#steps p'), 'Shu havolani do‘stingizga yuboring:');
+      how.onclick = async () => { await this.net.invite(); link.value = roomLink(); steps.hidden = false; how.setAttribute('aria-expanded', true); if (navigator.share) navigator.share({ title: document.title, text: tr('Toshkentda birga haydaymiz'), url: link.value }).catch(() => {}); };
     }
-    copy.onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(link.value); ok = true; } catch { link.focus(); link.setSelectionRange(0, 999); try { ok = document.execCommand('copy'); } catch {} } copy.textContent = ok ? 'Nusxalandi' : 'Belgilandi'; setTimeout(() => { copy.textContent = 'Nusxalash'; }, 2500); };
+    copy.onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(link.value); ok = true; } catch { link.focus(); link.setSelectionRange(0, 999); try { ok = document.execCommand('copy'); } catch {} } put(copy, ok ? 'Nusxalandi' : 'Belgilandi'); setTimeout(() => put(copy, 'Nusxalash'), 2500); };
+    onLang(() => this.status());
     (async () => { const u = await window.claude?.use?.('user'); if (u && (await u.isOwner()) === false) $('#duo').classList.add('guest'); })().catch(() => {}); // only the owner can invite
   }
   say(t) { const b = $('#toast'); b.textContent = t; b.hidden = false; clearTimeout(this.tm); this.tm = setTimeout(() => { b.hidden = true; }, 4200); }
-  joined(f) { this.say(f.mine ? 'Ikkinchi qurilmangiz ulandi' : f.name + ' o‘yinga kirdi'); this.status(); }
-  left(f) { this.say(f.name + ' chiqib ketdi'); this.clear(f); this.rows(); this.status(); }
+  joined(f) { this.say(f.mine ? tr('Ikkinchi qurilmangiz ulandi') : tr('{name} o‘yinga kirdi', f)); this.status(); }
+  left(f) { this.say(tr('{name} chiqib ketdi', f)); this.clear(f); this.rows(); this.status(); }
   clear(f) { if (f.tag) { this.scene.remove(f.tag); f.tag.material.map.dispose(); f.tag.material.dispose(); f.tag = null; } if (f.rig) { this.scene.remove(f.rig.h); f.rig.r.dispose(); f.rig = null; } f.want = null; f.gone = true; }
   status() {
     const p = $('#duost'), l = this.net.list; p.textContent = '';
-    if (this.net.state === 'solo') { p.textContent = 'Birga haydash uchun havolani do‘stingizga yuboring. U ochsa, mashinasi shu yerda ko‘rinadi.'; return; }
-    if (this.net.pub && this.net.state === 'off') { p.textContent = this.net.room?.full ? 'Bu xona to‘lgan. Yangi xona uchun o‘yinni havolasiz qayta oching.' : 'Do‘stlar bilan ulanib bo‘lmadi. Sahifani yangilab ko‘ring.'; return; }
-    if (this.net.state === 'off') { p.textContent = 'Birga haydash uchun ikkalangiz ham Claude hisobingizga kirgan bo‘lishingiz va do‘stingiz taklif qilingan bo‘lishi kerak.'; return; }
-    if (this.net.state === 'wait' && !l.length) { p.textContent = 'Do‘stlar bilan ulanmoqda'; return; }
-    if (!l.length) { p.textContent = 'Hozir shaharda yolg‘izsiz. Do‘stingiz o‘yinni ochsa, uning mashinasi shu yerda ko‘rinadi.'; return; }
-    for (const f of l) { const b = document.createElement('button'); b.textContent = `${f.name} shaharda. Yoniga borish`; b.onclick = () => this.go(f); p.append(b); }
+    if (this.net.state === 'solo') { put(p, 'Birga haydash uchun havolani do‘stingizga yuboring. U ochsa, mashinasi shu yerda ko‘rinadi.'); return; }
+    if (this.net.pub && this.net.state === 'off') { put(p, this.net.room?.full ? 'Bu xona to‘lgan. Yangi xona uchun o‘yinni havolasiz qayta oching.' : 'Do‘stlar bilan ulanib bo‘lmadi. Sahifani yangilab ko‘ring.'); return; }
+    if (this.net.state === 'off') { put(p, 'Birga haydash uchun ikkalangiz ham Claude hisobingizga kirgan bo‘lishingiz va do‘stingiz taklif qilingan bo‘lishi kerak.'); return; }
+    if (this.net.state === 'wait' && !l.length) { put(p, 'Do‘stlar bilan ulanmoqda'); return; }
+    if (!l.length) { put(p, 'Hozir shaharda yolg‘izsiz. Do‘stingiz o‘yinni ochsa, uning mashinasi shu yerda ko‘rinadi.'); return; }
+    for (const f of l) { const b = document.createElement('button'); b.textContent = tr('{name} shaharda. Yoniga borish', f); b.onclick = () => this.go(f); p.append(b); }
   }
   rows() {
     const box = $('#mates'), l = this.net.list; while (box.children.length > l.length) box.lastChild.remove(); while (box.children.length < l.length) { const b = document.createElement('button'); b.append(document.createElement('i'), document.createElement('span')); box.append(b); }
-    l.forEach((f, i) => { const b = box.children[i], t = `${f.name} ${far(f.dist ?? 0)}`; b.onclick = () => { this.go(f); b.blur(); }; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.firstChild.style.transform = `rotate(${this.yaw - Math.atan2(f.x - this.cx, f.z - this.cz)}rad)`; });
+    l.forEach((f, i) => { const b = box.children[i], t = `${f.name} ${dist(f.dist ?? 0)}`; b.onclick = () => { this.go(f); b.blur(); }; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.firstChild.style.transform = `rotate(${this.yaw - Math.atan2(f.x - this.cx, f.z - this.cz)}rad)`; });
     const names = l.map(f => f.name).join(); if (names !== this.names) { this.names = names; this.status(); }
   }
   label(f) {

@@ -72,6 +72,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `python3 data/divide.py`: yonma-yon ketgan ikki bir tomonlama yo'l orasidagi chiziqlar, `public/divide.json`.
 - `python3 data/signals.py`: ustunlar chizilgan asfaltdan tashqarida turadi.
 - `public/js/landmarks2.js`: Tashkent City, teleminora, Amir Temur maydoni, Hotel Uzbekistan, muzey, Magic City qasri, Anhor yulduzi charxpalagi, IT Park, Raqamli texnologiyalar vazirligi.
+- `public/js/i18n.js`: o'yin tillari (UZ, RU, EN); kalit o'zbekcha gapning o'zi, yangi matnlar shu ro'yxatga qo'shiladi.
 - `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
 
 ## Litsenziyalar
