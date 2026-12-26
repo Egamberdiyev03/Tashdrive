@@ -113,6 +113,12 @@ export class Traffic {
         for (let j = long ? -1 : 0; j <= (long ? 1 : 0); j++) { // a bus counts at its tail, middle and nose, so that one standing askew is not driven into
           const a = j && j * (o.hl - 1.3), dx = o.x - c.x + (a && a * Math.sin(o.yaw)), dz = o.z - c.z + (a && a * Math.cos(o.yaw)), f = dx * sn + dz * cs; if (f < 0 || f > look + ol + 1) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } }
         } }
+      if (c.nx && !c.bus && !(c.push > 0) && c.e.L - c.s < 24) { // two streets run into one: the car nearer to it goes first, the other drops in behind
+        const rest = c.e.L - c.s, l0 = this.lane(c.nx, c.r); for (const o of this.cars) {
+          if (o === c || !o.on || o.tum || o.e === c.e || Math.abs(o.x - c.x) > 40 || Math.abs(o.z - c.z) > 40) continue; const g = o.v < .8 ? -1 : o.e === c.nx ? rest + o.s : o.nx === c.nx ? rest - o.e.L + o.s : -1; if (g < 0 || g === 0 && o.i > c.i || Math.abs(this.lane(c.nx, o.r) - l0) > c.hw + o.hw + .1) continue;
+          want = Math.min(want, Math.max(o.v * .6, (g - c.hl - o.hl - 1.5) * .75));
+        }
+      }
       if (c.nx && !c.bus && c.e.L - c.s < 32) { // round the corner: a line just behind it would come up too late to brake for
         let m = c.e.L - c.s; if (c.nx.L < 24 && c.n2?.of !== c.nx) c.n2 = { of: c.nx, e: this.next(c.nx, c.city) }; // a crossing is made of short pieces, so look two ahead
         for (const e of c.nx.L < 24 && c.n2.e ? [c.nx, c.n2.e] : [c.nx]) {
