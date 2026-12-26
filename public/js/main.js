@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { haze } from './look.js';
+import { Pace } from './pace.js';
 import { buildWorld, glb, Grid } from './world.js';
 import { CityMap } from './citymap.js';
 import { Net } from './net.js';
@@ -24,7 +26,7 @@ const store = { get(k, d) { try { return localStorage.getItem('td-' + k) ?? d; }
 const forced = window.__cfg ?? {};
 const level = forced.level ?? store.get('gfx', touch ? 'past' : 'orta');
 const PRESET = {
-  past: { tex: 512, cars: 20, detail: 0, treeNear: 27, treeMax: 45, shadow: 1024, reach: 42, dpr: 1.25, post: false, load: 520, farLoad: 1800, farTrees: 40, fine: 95, budget: 3.5 },
+  past: { tex: 512, cars: 20, detail: 0, treeNear: 27, treeMax: 45, shadow: 1536, reach: 58, dpr: 1.25, post: false, load: 520, farLoad: 1800, farTrees: 40, fine: 95, budget: 3.5 },
   orta: { tex: 1024, cars: 30, detail: 1, treeNear: 60, treeMax: 220, shadow: 2048, reach: 70, dpr: 1.5, post: true, load: 640, farLoad: 2400, farTrees: 70, fine: 150, budget: 4 },
   yuqori: { tex: 1024, cars: 44, detail: 2, treeNear: 78, treeMax: 380, shadow: 4096, reach: 105, dpr: 2, post: true, ao: true, load: 860, farLoad: 3000, farTrees: 90, fine: 210, budget: 5 },
 };
@@ -34,16 +36,16 @@ const Q = { ...PRESET[level] ?? PRESET.orta };
 const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !Q.post, powerPreference: 'high-performance' });
 Q.renderer = renderer;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .08, 6000);
-let ratio = Math.min(devicePixelRatio || 1, Q.dpr), composer = null;
+let ratio = Math.min(devicePixelRatio || 1, Q.dpr), composer = null, pace = null, frameN = 0;
 
 /* ---------- sky, sun, time of day ---------- */
 const TIMES = {
-  kun: { name: 'Kun', el: 43, az: 215, turb: 3.2, ray: 1.1, mie: .004, g: .8, sun: 6, sunC: '#ffeed6', hemi: .3, env: .62, exp: .5, fog: '#b9cbd8', dens: .0007, night: 0, cloud: .42, knee: .7, top: 1.9, bloom: [.03, 2.2] },
-  oqshom: { name: 'Oqshom', el: 7.5, az: 262, turb: 5.5, ray: 2.1, mie: .006, g: .82, sun: 4, sunC: '#ffa860', hemi: .3, env: .95, exp: .55, fog: '#d5b08e', dens: .00115, night: .45, cloud: .5, knee: .45, top: 1.35, bloom: [.05, 1.6] },
-  tun: { name: 'Tun', el: -9, az: 262, turb: 2, ray: .6, mie: .003, g: .8, sun: .32, sunC: '#9db8ff', hemi: .12, env: .5, exp: .85, fog: '#10151f', dens: .0013, night: 1, cloud: .3, knee: 1, top: 2, bloom: [.16, 1.2] },
+  kun: { name: 'Kun', el: 43, az: 215, turb: 3.2, ray: 1.1, mie: .004, g: .8, sun: 6.2, sunC: '#ffe9cb', hemi: .5, env: .74, exp: .55, fog: '#b9cbd8', dens: .0007, night: 0, cloud: .42, knee: .7, top: 1.9, bloom: [.03, 2.2], glow: ['#ffe2b0', .3] },
+  oqshom: { name: 'Oqshom', el: 7.5, az: 262, turb: 5.5, ray: 2.1, mie: .006, g: .82, sun: 4, sunC: '#ffa860', hemi: .3, env: .95, exp: .55, fog: '#d5b08e', dens: .00115, night: .45, cloud: .5, knee: .45, top: 1.35, bloom: [.05, 1.6], glow: ['#ff9448', .75] },
+  tun: { name: 'Tun', el: -9, az: 262, turb: 2, ray: .6, mie: .003, g: .8, sun: .32, sunC: '#9db8ff', hemi: .12, env: .5, exp: .85, fog: '#10151f', dens: .0013, night: 1, cloud: .3, knee: 1, top: 2, bloom: [.16, 1.2], glow: ['#33415c', 0] },
 };
 const sun = new THREE.DirectionalLight('#fff', 4); sun.castShadow = true; sun.shadow.mapSize.setScalar(Q.shadow);
 { const c = sun.shadow.camera; c.left = c.bottom = -Q.reach; c.right = c.top = Q.reach; c.near = 1; c.far = 700; c.updateProjectionMatrix(); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; }
@@ -67,9 +69,9 @@ function setTime(k) {
   const gnd = new THREE.Mesh(new THREE.CircleGeometry(4000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#6e6a5f').multiplyScalar(k === 'tun' ? .06 : k === 'kun' ? .55 : .3) })); gnd.position.y = -40; sc.add(gnd);
   const e = pm.fromScene(sc, 0, 1, 9000); renderer.toneMapping = tm;
   bgRT?.dispose(); envRT?.dispose(); bgRT = rt; envRT = e; s.material.dispose();
-  scene.background = rt.texture; scene.environment = e.texture; scene.environmentIntensity = T.env; scene.fog = new THREE.FogExp2(T.fog, T.dens);
+  scene.background = rt.texture; scene.environment = e.texture; scene.environmentIntensity = T.env; scene.fog = new THREE.FogExp2(T.fog, T.dens); haze(dir, T.glow[0], T.glow[1]); renderer.shadowMap.needsUpdate = true;
   sun.color.set(T.sunC); sun.intensity = T.sun; hemi.intensity = T.hemi; renderer.toneMappingExposure = T.exp;
-  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); if (W) W.leafGlow.value = { kun: .44, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lightsOn = T.night > 0; applyLights(); carEnv?.(); $('#time').textContent = T.name; store.set('time', k);
+  W?.setNight(T.night); if (W?.peaks) { W.peaks.color.set({ kun: '#9fb4c9', oqshom: '#c99a86', tun: '#0c121c' }[k]); W.peaks.opacity = { kun: .92, oqshom: .85, tun: .9 }[k]; } fleet?.light(T.night); if (W) W.leafGlow.value = { kun: .62, oqshom: .2, tun: .012 }[k]; if (bloom) { [bloom.strength, bloom.threshold] = T.bloom; } lightsOn = T.night > 0; applyLights(); carEnv?.(); $('#time').textContent = T.name; store.set('time', k);
 }
 
 /* ---------- the player's car ---------- */
@@ -115,12 +117,12 @@ async function setCar(id) {
   const n = ++busy; model = id; store.set('car', id); showCar(true); let r; try { r = await (id === 'sport' ? sportRig() : roadRig(id)); } catch (e) { console.error(e); if (n === busy) { $('#carinfo').textContent = 'Bu mashina yuklanmadi. Internetni tekshirib, qayta tanlang.'; if (!rig) throw e; } return; }
   if (n !== busy) { r.dispose(); return; } // a newer choice is on its way
   if (rig) { body.remove(rig.g); rig.wheels.forEach(w => root.remove(w.st)); rig.dispose(); }
-  rig = r; body.add(r.g); r.wheels.forEach(w => root.add(w.st)); car.use(id); const S = car.S, L0 = S.F + S.B; shade.scale.set(S.W * 2 + 1.1, 1, L0 + 1); shade.position.z = (S.F - S.B) / 2 + S.a - S.wb / 2; beam.position.set(0, S.R * 2, S.F - .1);
+  rig = r; body.add(r.g); r.wheels.forEach(w => root.add(w.st)); if (pace) carShadow(); car.use(id); const S = car.S, L0 = S.F + S.B; shade.scale.set(S.W * 2 + 1.1, 1, L0 + 1); shade.position.z = (S.F - S.B) / 2 + S.a - S.wb / 2; beam.position.set(0, S.R * 2, S.F - .1);
   r.view(cam); setPaint(+store.get('paint2', 0)); skid.last = []; if (carEnv?.rt) r.env(carEnv.rt.texture, TIMES[time].env * 1.5); snd.kind(S); showCar();
 }
 function showCar(wait) { const S = CARS[model]; $('#carname').textContent = S.name; $('#carinfo').textContent = wait ? 'Yuklanmoqda' : S.info; }
 carEnv = () => { // reflections that contain the real skyline around the start point
-  if (!W) return; const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.5, 3000, rt); cc.position.set(car.x, 1.4, car.z); root.visible = false; if (tags) tags.s.forEach(q => { q.visible = false; }); W.dyn.forEach(f => f(cc.position, 0)); W.camPos.value.copy(cc.position); const tm = renderer.toneMapping; renderer.toneMapping = 0; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); renderer.toneMapping = tm;
+  if (!W) return; const rt = (renderer.shadowMap.needsUpdate = true, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })), cc = new THREE.CubeCamera(.5, 3000, rt); cc.position.set(car.x, 1.4, car.z); root.visible = false; if (tags) tags.s.forEach(q => { q.visible = false; }); W.view = null; W.dyn.forEach(f => f(cc.position, 0)); W.camPos.value.copy(cc.position); const tm = renderer.toneMapping; renderer.toneMapping = 0; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); renderer.toneMapping = tm;
   const e = pm.fromCubemap(rt.texture), k = TIMES[time].env * 1.5; rt.dispose(); root.visible = true; carEnv.rt?.dispose(); carEnv.rt = e; rig?.env(e.texture, k); fleet?.envMap(e.texture, k);
 };
 function setPaint(i) { store.set('paint2', i); rig?.paint(PAINT[i]); document.querySelectorAll('#paint button').forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }
@@ -174,7 +176,7 @@ const mc = $('#map').getContext('2d');
 let going = false;
 async function travel(x, z, name, mate) { // start somewhere else in the city
   if (going) return; going = true; const box = $('#go2'), tx = $('#go2 b'), bar = $('#go2 i'); box.hidden = false; tx.textContent = name ? name + ' tomon' : 'Yo‘lga chiqdik'; const was = [car.x, car.z];
-  try { await W.goto(x, z, Math.min(Q.load, 300), k => { bar.style.width = Math.round(k * 100) + '%'; }); car.x = x; car.z = z; nearN = -1; mini = null; if (!mate || !besideMate(mate)) respawn(x, z, null); traffic.px = 1e9; traffic.cars.forEach(c => { c.on = false; c.z = 1e5; }); traffic.update(.016, car, true); $('#street').textContent = nearest(car.x, car.z, r => r.n)?.r.n ?? name ?? 'Toshkent'; store.set('at', [car.x, car.z].map(Math.round).join()); place(); carEnv?.(); last = performance.now(); }
+  try { await W.goto(x, z, Math.min(Q.load, 300), k => { bar.style.width = Math.round(k * 100) + '%'; }); car.x = x; car.z = z; nearN = -1; mini = null; if (!mate || !besideMate(mate)) respawn(x, z, null); traffic.px = 1e9; traffic.cars.forEach(c => { c.on = false; c.z = 1e5; }); traffic.update(.016, car, true); $('#street').textContent = nearest(car.x, car.z, r => r.n)?.r.n ?? name ?? 'Toshkent'; store.set('at', [car.x, car.z].map(Math.round).join()); place(); carEnv?.(); pace?.hold(); last = performance.now(); }
   catch (e) { console.error(e); car.x = was[0]; car.z = was[1]; await W.goto(car.x, car.z, 60).catch(() => {}); $('#street').textContent = 'Bu joy yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.'; }
   box.hidden = true; going = false;
 }
@@ -218,8 +220,10 @@ function moveCamera(dt, idle) {
 const crosses = (ax, az, bx, bz, s) => { const o = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px); return o(ax, az, bx, bz, s[0], s[1]) * o(ax, az, bx, bz, s[2], s[3]) < 0 && o(s[0], s[1], s[2], s[3], ax, az) * o(s[0], s[1], s[2], s[3], bx, bz) < 0; };
 
 /* ---------- frame ---------- */
-let net, mates, horning = false, mateT = 0, car, traffic, input, bloom, ao, playing = false, muted = false, clock = 0, last = 0, hudT = 0, fps = 60, slowT = 0; const snd = new Sound(), lampLights = [];
+let net, mates, horning = false, mateT = 0, car, traffic, input, bloom, ao, playing = false, muted = false, clock = 0, last = 0, hudT = 0; const snd = new Sound(), lampLights = [];
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer?.setPixelRatio(ratio); composer?.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); smoke.u.h.value = h * ratio; }
+const VW = new V3(), carShadow = () => root.traverse(o => { if (o.isMesh) { o.userData.sh ??= o.castShadow; o.castShadow = o.userData.sh && pace.s.sh < 2; } }); // while shadows skip frames, moving cars keep only the soft one below them
+function settle(s) { ratio = s.ratio; if (ao) ao.enabled = s.ao !== 0; W.treeNear.value = Q.treeNear * s.near; fleet.detail(s.near, s.reach, s.sh < 2); pace ??= { s }; pace.s = s; carShadow(); renderer.shadowMap.needsUpdate = true; resize(); }
 const gearName = () => (car.reverse ? 'R' : Math.abs(car.speed) < .3 && car.thr < .05 ? 'N' : car.S.ev ? 'D' : car.gear);
 function place() {
   root.position.set(car.x, 0, car.z); root.rotation.y = car.yaw; body.position.y = car.y; body.rotation.set(car.pitch, 0, car.roll); shade.position.y = Math.min(...car.wheels.map(w => w.g)) + .02; if (!rig) return;
@@ -235,16 +239,15 @@ export function tick(dt, draw = true) {
   const inp = playing ? input.read(dt) : { steer: 0, gas: 0, brake: 0, hand: true, direct: false }; inp.sens = SENS[sens];
   car.update(dt, forced.drive?.(clock, car) ?? inp); if (car.hit > .8) { snd.hit(car.hit); shake = Math.min(3, car.hit * .4); }
   if (parked && (mateT -= dt) < 0) { mateT = .25; for (const f of net.list) if (f.dist < 90) for (const o of [-1.6, 0, 1.6]) parked.clear(f.x + Math.sin(f.yaw) * o, f.z + Math.cos(f.yaw) * o, 1.5); } // no parked car may stand where a friend is
-  const lt = net.update(dt, car, W); if (lt !== null && Math.abs(lt - clock) > .2) clock = lt; traffic.lead = net.leader; traffic.update(dt, car, clock < .5); net.send(dt, me); parked.update(dt); place(); tyreFx(dt); moveCamera(dt, !playing); W.camPos.value.copy(camera.position); W.dyn.forEach(f => f(camera.position, clock)); sunFollow(); fleet.begin(camera); traffic.draw(); parked.draw(fleet); fleet.end(); tags.update(camera, traffic, fleet); mates.draw(dt, camera, car);
+  const lt = net.update(dt, car, W); if (lt !== null && Math.abs(lt - clock) > .2) clock = lt; traffic.lead = net.leader; traffic.update(dt, car, clock < .5); net.send(dt, me); parked.update(dt); place(); tyreFx(dt); moveCamera(dt, !playing); W.camPos.value.copy(camera.position); { const f = camera.getWorldDirection(VW), l = Math.hypot(f.x, f.z) || 1; W.view = sunDir.y > .5 ? [f.x / l, f.z / l, Math.cos(Math.min(3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .42))] : null; } W.dyn.forEach(f => f(camera.position, clock)); if (draw && frameN++ % (pace?.s.sh ?? 1) === 0) { sunFollow(); renderer.shadowMap.needsUpdate = true; } fleet.begin(camera); traffic.draw(); parked.draw(fleet); fleet.end(); tags.update(camera, traffic, fleet); mates.draw(dt, camera, car);
   if (lampLights.length) { const p = []; if (TIMES[time].night > .2) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of W.lampGrid.at(car.x + i * 40, car.z + j * 40) ?? []) p.push([Math.hypot(q[0] - car.x - Math.sin(car.yaw) * 14, q[1] - car.z - Math.cos(car.yaw) * 14), q]); p.sort((a, b) => a[0] - b[0]); lampLights.forEach((l, i) => { l.visible = TIMES[time].night > .2; if (!p[i]) { l.intensity = 0; return; } l.position.set(p[i][1][0], 8.8, p[i][1][1]); l.intensity = 210 * TIMES[time].night; }); }
   snd.update(car, cam === 1, playing && !muted && !document.hidden);
   hudT -= dt; if (hudT < 0 && playing) { hudT = .05; $('#kmh').textContent = Math.round(Math.abs(car.speed) * 3.6); $('#gear').textContent = gearName(); $('#rpm').style.transform = `scaleX(${Math.min(1, car.S.ev ? car.thr : car.rpm / car.S.red)})`; $('#rpm').classList.toggle('red', !car.S.ev && car.rpm > car.S.red * .93); drawMap(); if ((tick.n = (tick.n | 0) + 1) % 8 === 0) { const n = nearest(car.x, car.z, r => r.n); if (n && n.d < 14) $('#street').textContent = n.r.n; if (tick.n % 80 === 0) store.set('at', [car.x, car.z].map(Math.round).join()); } }
-  if (draw) composer ? composer.render(dt) : renderer.render(scene, camera);
+  if (draw) composer && pace?.s.post !== 0 ? composer.render(dt) : renderer.render(scene, camera);
 }
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; if (document.hidden || !(raw > 0)) return; const dt = Math.min(raw, .05); tick(dt);
-  fps += (1 / Math.max(raw, .001) - fps) * .04; slowT += dt; // resolution follows the frame rate
-  if (slowT > 2.5) { slowT = 0; const max = Math.min(devicePixelRatio || 1, Q.dpr); if (fps < 38 && ratio > .7) { ratio = Math.max(.7, ratio * .85); resize(); } else if (fps < 26 && ao?.enabled) ao.enabled = false; else if (fps > 57 && ratio < max) { ratio = Math.min(max, ratio * 1.08); resize(); } }
+  Q.budget = pace.frame(raw);
 }
 const me = { get car() { return car; }, get model() { return model; }, get paint() { return +store.get('paint2', 0) || 0; }, get brake() { return car.brk > .05; }, get lights() { return lightsOn; }, get horn() { return horning; }, get playing() { return playing; }, get name() { return mates.name; }, get day() { return time; }, get clock() { return clock; }, traffic: (x, z) => traffic.pack(x, z) };
 const actions = {
@@ -274,7 +277,7 @@ async function boot() {
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .03, .35, 2.2); composer.addPass(bloom); composer.addPass(new OutputPass());
   }
   for (let i = 0; i < (touch ? 1 : 3); i++) { const l = new THREE.PointLight('#ffb878', 0, 34, 1.7); l.visible = false; scene.add(l); lampLights.push(l); }
-  await step('Yorug‘lik'); place(); resize(); addEventListener('resize', resize); const t0 = forced.time ?? store.get('time', 'kun'); setTime(TIMES[t0] ? t0 : 'kun'); syncTime();
+  await step('Yorug‘lik'); place(); pace = new Pace({ base: Math.min(devicePixelRatio || 1, Q.dpr), cap: Math.min(devicePixelRatio || 1, Q.dpr * 1.6), min: .5, apply: settle, store: { get: (k, d) => forced.pace ?? store.get(k + '-' + level, d), set: (k, v) => store.set(k + '-' + level, v) } }); resize(); addEventListener('resize', resize); const t0 = forced.time ?? store.get('time', 'kun'); setTime(TIMES[t0] ? t0 : 'kun'); syncTime();
   plan = new CityMap($('#city'), city, (x, z, n) => travel(x, z, n)); plan.friends = () => net.list; $('#where').onclick = () => plan.open(car); net.start();
   input = new Input(document, a => playing && actions[a]?.());
   $('#paint').innerHTML = PAINT.map((c, i) => `<button style="background:${c}" aria-label="Rang ${i + 1}" aria-pressed="false"></button>`).join(''); document.querySelectorAll('#paint button').forEach((b, i) => b.onclick = () => setPaint(i)); setPaint(+store.get('paint2', 0));
@@ -282,9 +285,10 @@ async function boot() {
   document.querySelectorAll('#times button').forEach(b => b.onclick = () => { setTime(b.dataset.t); syncTime(); });
   document.querySelectorAll('#sens button').forEach(b => { const s = () => document.querySelectorAll('#sens button').forEach(q => q.setAttribute('aria-pressed', q.dataset.s === sens)); b.onclick = () => { sens = b.dataset.s; store.set('sens', sens); s(); }; s(); });
   document.querySelectorAll('#gfx button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.g === level); b.onclick = () => { if (b.dataset.g !== level) { store.set('gfx', b.dataset.g); location.reload(); } }; });
+  if (composer) renderer.setRenderTarget(composer.renderTarget1); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 9000))]); } catch {} renderer.setRenderTarget(null); scene.remove(W.warm);
   bar.style.width = '100%'; document.body.classList.add('ready'); $('#go').focus();
   $('#go').onclick = () => { snd.start(); playing = true; document.body.classList.add('play'); camYaw = car.yaw; canvas.focus(); if (touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } };
-  if (forced.manual) { window.game = { net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
+  if (forced.manual) { window.game = { get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Videokarta to‘xtab qoldi. Sahifani yangilang yoki grafikani «Past» qiling.'); });
 function fail(t) { $('#msg').textContent = t; document.body.classList.remove('ready', 'play'); document.body.classList.add('bad'); }

@@ -35,9 +35,9 @@ export const IDS = ['cobalt', 'malibu', 'damas', 'k5', 'han', 'song'];
 // Every frame: begin(camera), add(...) for each visible car, end(). Three detail levels per model.
 export class Fleet {
   constructor(scene, models, Q, glow) {
-    this.near = [11, 18, 26][Q.detail]; this.mid = [32, 55, 80][Q.detail]; this.reach = [120, 230, 380][Q.detail]; this.m = {}; this.mats = [];
+    this.near = [11, 18, 26][Q.detail]; this.mid = [32, 55, 80][Q.detail]; this.reach = [120, 230, 380][Q.detail]; this.full = [this.near, this.mid, this.reach]; this.m = {}; this.mats = [];
     for (const J of models) {
-      const mat = carMaterial(J.tex, true); this.mats.push(mat); const im = {};
+      const mat = carMaterial(J.tex, true); if (!Q.detail) { mat.clearcoat = 0; mat.clearcoatMap = null; } this.mats.push(mat); const im = {};
       for (const [k, cap, sh] of [['body', 24, 1], ['wheel', 96, 1], ['bodyLo', 90, 1], ['wheelLo', 360, 0], ['far', 420, 0]]) {
         const g = new THREE.BufferGeometry(), s = J[k]; g.index = s.index; for (const a in s.attributes) g.setAttribute(a, s.attributes[a]);
         const br = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); br.setUsage(THREE.DynamicDrawUsage); g.setAttribute('brake', br);
@@ -49,6 +49,7 @@ export class Fleet {
     this.sh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: '#000', transparent: true, opacity: .72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }), 700); this.sh.frustumCulled = false; this.sh.renderOrder = 1; this.sh.count = 0; scene.add(this.sh);
     this.F = new THREE.Frustum(); this.P = new THREE.Matrix4(); this.S = new THREE.Sphere(new THREE.Vector3(), 3.4); this.lamps = new THREE.Vector2();
   }
+  detail(near, reach, shadows) { this.near = this.full[0] * near; this.mid = this.full[1] * near; this.reach = this.full[2] * reach; for (const k in this.m) for (const j of ['body', 'wheel', 'bodyLo']) this.m[k].im[j].castShadow = shadows; }
   envMap(t, k) { for (const m of this.mats) { m.envMap = t; m.envMapIntensity = k; m.needsUpdate = true; } }
   light(night) { for (const m of this.mats) m.userData.lamp.value.set(night > .2 ? 3.2 : .25, night > .2 ? .7 : .4); }
   begin(cam) { this.cam = cam.position; cam.updateMatrixWorld(); this.P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.F.setFromProjectionMatrix(this.P); for (const k in this.m) for (const j in this.m[k].im) this.m[k].im[j].count = 0; this.sh.count = 0; }

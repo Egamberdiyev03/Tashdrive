@@ -40,6 +40,10 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 ### Butun shahar (2026-12-26)
 `python3 city/fetch.py` (Overture Maps), keyin `python3 data/city.py prep`, `tiles`, `index`. Natija: `site/city.json` va `site/city/*.json` (2 km fayl, ichida 500 m bo'laklar). Brauzerda `js/tiles.js` o'qiydi, `js/world.js` yurish davomida quradi.
 
+### Mashhur joylar, ko'rinish va tezlik
+
+`python3 data/landmarks.py` xaritadan binolar konturi, metro bekatlari, estakada va ustunlarni `public/landmarks.json` ga chiqaradi. `public/js/landmarks.js` shu konturlar ustiga binolarni kod bilan quradi va yaqinlashganda ko'rsatadi. `public/js/look.js` tuman, rang va devor soyasi, `public/js/pace.js` esa kadr vaqtini o'lchab tasvirni qurilma kuchiga moslaydi.
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.

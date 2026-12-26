@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { street } from './street.js';
+import { grounded } from './look.js';
+import { landmarks } from './landmarks.js';
 import { Mesher, Grid, KERB, hash, fromB64 } from './mesh.js';
 import { decode, T, G } from './tiles.js';
 
@@ -13,17 +15,17 @@ export const night = { value: 0 };          // 0 day .. 1 night, shared by shade
 const camPos = { value: new V3() };
 
 // Large-scale tone variation in world space, hides texture repetition on the ground
-function macro(mat, amount, scale = 1) {
+function macro(mat, amount, scale = 1, mix2 = 0) { // mix2: blend in a second, turned and enlarged copy so that the repeat cannot be seen
   mat.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vW;
       float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
       float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <map_fragment>', `${mix2 ? 'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(map,mat2(.8,-.6,.6,.8)*vMapUv*.37+.31),smoothstep(.36,.64,n2(vW.xz*.11+19.)));' : '#include <map_fragment>'}
       {vec2 q=vW.xz*${scale.toFixed(2)};float m=n2(q*.035)*.45+n2(q*.13)*.33+n2(q*.6)*.22;diffuseColor.rgb*=1.+(m-.5)*${amount.toFixed(2)};}`);
   };
-  mat.customProgramCacheKey = () => `macro${amount}_${scale}`;
+  mat.customProgramCacheKey = () => `macro${amount}_${scale}_${mix2}`;
   return mat;
 }
 
@@ -42,10 +44,10 @@ export async function buildWorld(scene, city, Q, base, step) {
   const load = (u, srgb = true) => new Promise((ok, no) => loader.load(base + u, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; ok(t); }, undefined, no));
   const grassT = await load('tex/grass.jpg');
   const ground = { // material, metres per texture repeat (divides the tile size), height
-    road: [macro(std({ ...A, normalScale: new THREE.Vector2(0.55, 0.55) }), 0.5), 5, 0],
+    road: [macro(std({ ...A, color: new THREE.Color().setRGB(1.55, 1.5, 1.42), normalScale: new THREE.Vector2(0.55, 0.55) }), 0.5), 5, 0],
     pave: [macro(std({ ...P, roughness: 0.82 }), 0.35), 2.5, KERB - 0.008],
-    grass: [macro(std({ map: grassT, color: '#b9c59a', roughness: 1 }), 0.8), 5, KERB - 0.008],
-    yard: [macro(std({ ...Y, color: '#cdc9b9', roughness: 1 }), 0.55), 5, KERB - 0.016],
+    grass: [macro(std({ map: grassT, color: '#b9c59a', roughness: 1 }), 0.8, 1, 1), 5, KERB - 0.008],
+    yard: [macro(std({ ...Y, color: '#cdc9b9', roughness: 1 }), 0.55, 1, 1), 5, KERB - 0.016],
     water: [std({ color: '#2f6470', roughness: 0.06, metalness: 0.25 }), 5, 0.06],
   };
   const curbM = std({ ...C, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -66,6 +68,8 @@ export async function buildWorld(scene, city, Q, base, step) {
   F.flat = std({ ...TX.plain(256, [122, 119, 114], 0.4), vertexColors: true, roughness: 0.95 });
   F.dome = std({ map: ribT, color: '#fff', vertexColors: true, roughness: 0.25, metalness: 0.15 });
 
+
+  for (const k of ['trim', 'sheet', 'shop', 0, 1, 2, 3, 6, 7, 8, 9]) if (F[k]) grounded(F[k]);
 
   /* ---------- lookups for physics ---------- */
   W.walls = new Grid(8); W.posts = new Grid(8); W.treeGrid = new Grid(24); W.lampGrid = new Grid(40);
@@ -305,9 +309,9 @@ export async function buildWorld(scene, city, Q, base, step) {
 
   const matOf = m => F[m] ?? F.trim;
   function* buildingTile(t) {
-    const B = new Map(); mesher = (x, z, m) => { const k = `${x - t.ox < 250 ? 0 : 1}${t.oz - z < 250 ? 0 : 1}|${m}`; let o = B.get(k); if (!o) B.set(k, o = new Mesher(t.ox, t.oz)); return o; }; balc = []; acs = [];
+    const B = new Map(); mesher = (x, z, m) => { const k = `${x - t.ox < 250 ? 0 : 1}${!Q.detail || t.oz - z < 250 ? 0 : 1}|${m}`; let o = B.get(k); if (!o) B.set(k, o = new Mesher(t.ox, t.oz)); return o; }; balc = []; acs = [];
     const mine = mesher, bl = balc, ac = acs; let n = 0;
-    for (const b of t.bld) { mesher = mine; balc = bl; acs = ac; building(b); if (++n % 3 === 0) yield; }
+    for (const b of t.bld) { if (LM.covers(b.rings[0])) continue; mesher = mine; balc = bl; acs = ac; building(b); if (++n % 3 === 0) yield; }
     for (const [k, m] of B) { const id = k.split('|')[1]; if (m.count) put(t, new THREE.Mesh(m.geometry(), matOf(id === 'trimd' ? 'trim' : id)), { shadow: id !== 'trimd', far: id === 'trimd' ? Q.fine : 1e9 }); yield; }
     if (Q.detail) { yield* instances(t, balcG, balcM, bl, { shadow: Q.detail > 1, far: Q.fine * 1.5, set: e => { at(e); SC.set(e[4], 1, 1); }, color: (e, c) => c.set(['#efe9db', '#c4d0d2', '#dcc9a5', '#f4f1ea', '#a9b8a6'][hash(e[0], e[1]) * 5 | 0]) }); yield* instances(t, acG, acM, ac, { far: Q.fine, set: at }); }
   }
@@ -346,9 +350,11 @@ export async function buildWorld(scene, city, Q, base, step) {
     el(1, [.52, .85, .42], [0, 4.4, -.1]); el(1, [.62, .35, .45], [0, 4.95, -.1]); el(.3, [1, 1.25, 1.05], [0, 5.65, -.02]); limb([0, 5.8, 0], [0, 6.3, 0], .34, .04); limb([.55, 5, 0], [1.15, 5.3, .9], .17, .12); limb([-.55, 5, 0], [-.45, 4.1, .8], .17, .13);
     limb([.45, 3.8, .1], [.75, 2.9, .55], .26, .2); limb([.75, 2.9, .55], [.78, 2, .3], .19, .15); limb([-.45, 3.8, .1], [-.75, 2.9, .55], .26, .2); limb([-.75, 2.9, .55], [-.78, 2, .3], .19, .15);
     el(1, [.75, 1.25, .16], [0, 4, -.62], [.35, 0, 0]);
-    G.position.y = 6.65; G.rotation.y = Math.PI - .3; G.scale.setScalar(1.12); scene.add(G); post(0, 0, 5.6);
+    G.position.y = 6.65; G.rotation.y = Math.PI - .3; G.scale.setScalar(1.12); G.updateMatrixWorld(true); const rider = new THREE.Mesh(mergeGeometries(G.children.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld))), bz); rider.castShadow = rider.receiveShadow = true; scene.add(rider); W.dyn.push(c => { rider.visible = Math.hypot(c.x, c.z) < 900; }); post(0, 0, 5.6);
     for (const [k, m] of B) { const o = new THREE.Mesh(m.geometry(), matOf(k)); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
   }
+
+  const LM = W.landmarks = await landmarks({ scene, W, Q, std, base, F, TX, lights, night, wall, post });
 
   /* ---------- trees ---------- */
   await step('Daraxtlar');
@@ -386,37 +392,37 @@ export async function buildWorld(scene, city, Q, base, step) {
       R.setClearColor('#5f6f3c', 0); R.setRenderTarget(rt); R.clear(); R.render(sc, cam); R.setRenderTarget(null); R.setClearColor(col, a); R.toneMapping = oldT;
       imp.push(rt.texture);
     }
-    const near = Q.treeNear, pg = new THREE.PlaneGeometry(1.04, 1.04, 1, 1).translate(0, .5, 0);
+    const near = W.treeNear = { value: Q.treeNear }, pg = new THREE.PlaneGeometry(1.04, 1.04, 1, 1).translate(0, .5, 0);
     const mk = (k, near) => {
       const m = new THREE.MeshLambertMaterial({ map: imp[k], alphaTest: .38, color: '#cfc8a8' });
       m.onBeforeCompile = s => {
-        s.uniforms.uC = camPos; s.uniforms.uG = W.leafGlow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uG;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.95,1.,.75)*uG*1.5;');
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uC; varying vec2 vQ;')
+        s.uniforms.uC = camPos; s.uniforms.uN = near; s.uniforms.uG = W.leafGlow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uG;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.95,1.,.75)*uG*1.5;');
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uC; uniform float uN; varying vec2 vQ;')
           .replace('#include <beginnormal_vertex>', `vec3 iP=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; vec2 tc=uC.xz-iP.xz; float dC=length(tc); tc/=max(dC,.01); vec3 rt=vec3(tc.y,0.,-tc.x); vQ=position.xy;
             vec3 objectNormal=normalize(rt*position.x*1.3+vec3(tc.x,0.,tc.y)*.55+vec3(0.,position.y*.9,0.));`)
           .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=normalMatrix*objectNormal;')
-          .replace('#include <begin_vertex>', 'float sC=length(instanceMatrix[1].xyz); vec3 transformed=rt*position.x*sC+vec3(0.,position.y*sC,0.); if(dC<float(NEAR)) transformed*=0.;')
+          .replace('#include <begin_vertex>', 'float sC=length(instanceMatrix[1].xyz); vec3 transformed=rt*position.x*sC+vec3(0.,position.y*sC,0.); if(dC<uN) transformed*=0.;')
           .replace('#include <project_vertex>', 'vec4 mvPosition=viewMatrix*vec4(iP+transformed,1.); gl_Position=projectionMatrix*mvPosition;')
           .replace('#include <worldpos_vertex>', 'vec4 worldPosition=vec4(iP+transformed,1.);');
       };
-      m.defines = { NEAR: near.toFixed(1) };
       return m;
     };
-    const IMP = kinds.map((_, k) => mk(k, near)), IFAR = mk(0, 1), size = (x, z, k) => kinds[k].h * (.72 + hash(z, x) * .5), tone = (e, c) => { const v = .82 + hash(e[0], e[4]) * .3; return c.setRGB(v * (.95 + hash(e[2], 1) * .12), v, v * .95); }, set = e => { at(e); SC.setScalar(e[4]); };
+    const IMP = kinds.map((_, k) => mk(k, near)), IFAR = mk(0, { value: 1 }), size = (x, z, k) => kinds[k].h * (.72 + hash(z, x) * .5), tone = (e, c) => { const v = .82 + hash(e[0], e[4]) * .3; return c.setRGB(v * (.95 + hash(e[2], 1) * .12), v, v * .95); }, set = e => { at(e); SC.setScalar(e[4]); };
     treeTile = function* (t) {
       const lists = [[], [], []]; let n = 0;
-      for (const [x, z] of t.trees) { const h = hash(x, z), k = treeKind(h), s = size(x, z, k), e = [x, z, s, h * 40, k]; W.treeGrid.tag = W.posts.tag = t.key; W.treeGrid.add(x, z, x, z, e); lists[k].push([x, KERB, z, e[3], s]); post(x, z, .12 + s * .011); if (++n % 60 === 0) yield; }
+      for (const [x, z] of t.trees) { if (!LM.clear(x, z)) continue; const h = hash(x, z), k = treeKind(h), s = size(x, z, k), e = [x, z, s, h * 40, k]; W.treeGrid.tag = W.posts.tag = t.key; W.treeGrid.add(x, z, x, z, e); lists[k].push([x, KERB, z, e[3], s]); post(x, z, .12 + s * .011); if (++n % 60 === 0) yield; }
       for (let k = 0; k < 3; k++) yield* instances(t, pg, IMP[k], lists[k], { cell: 0, receive: false, set, color: tone });
     };
     farTrees = function* (t, n) { const l = []; for (let i = 0; i < n; i++) { const x = t.ox + hash(i, t.ix) * T, z = t.oz - hash(t.iy, i) * T; l.push([x, -.3, z, 0, size(x, z, 0) * 1.1]); } yield* instances(t, pg, IFAR, l, { cell: 0, receive: false, set, color: tone }); };
     const cap3 = Q.treeMax, IM = kinds.map(k => [k.bg, k.lg].map((g, j) => { const o = new THREE.InstancedMesh(g, j ? k.lm : barkM, cap3); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; scene.add(o); return o; }));
-    let lx = 1e9, lz = 1e9, stamp = -1;
+    let lx = 1e9, lz = 1e9, stamp = -1, was = 0, vw = null;
     W.dyn.push(cam => {
-      if (Math.hypot(cam.x - lx, cam.z - lz) < 4 && stamp === W.stamp) return; stamp = W.stamp; lx = Math.round(cam.x / 100) * 100; lz = Math.round(cam.z / 100) * 100; IM.forEach(p => p.forEach(o => { o.position.set(lx, 0, lz); })); const ox = lx, oz = lz; lx = cam.x; lz = cam.z;
-      const n = [0, 0, 0], r = near + 5;
+      if (Math.hypot(cam.x - lx, cam.z - lz) < 4 && stamp === W.stamp && was === near.value && (W.view === vw || W.view && vw && W.view[0] * vw[0] + W.view[1] * vw[1] > .994 && W.view[2] === vw[2])) return; const V = vw = W.view; stamp = W.stamp; was = near.value; lx = Math.round(cam.x / 100) * 100; lz = Math.round(cam.z / 100) * 100; IM.forEach(p => p.forEach(o => { o.position.set(lx, 0, lz); })); const ox = lx, oz = lz; lx = cam.x; lz = cam.z;
+      const n = [0, 0, 0], r = near.value + 5;
       for (let i = Math.floor((cam.x - r) / 24); i <= (cam.x + r) / 24; i++) for (let j = Math.floor((cam.z - r) / 24); j <= (cam.z + r) / 24; j++) {
         const l = W.treeGrid.cell(i, j); if (!l) continue;
-        for (const [x, z, s, a, k] of l) { if (Math.hypot(x - cam.x, z - cam.z) > r || n[k] >= cap3) continue; PS.set(x - ox, KERB - .05, z - oz); QT.setFromAxisAngle(UP, a); SC.setScalar(s); M4.compose(PS, QT, SC); IM[k][0].setMatrixAt(n[k], M4); IM[k][1].setMatrixAt(n[k]++, M4); }
+        for (const [x, z, s, a, k] of l) { const dx = x - cam.x, dz = z - cam.z, d = Math.hypot(dx, dz); if (d > r || n[k] >= cap3 || V && d > 15 && dx * V[0] + dz * V[1] < d * V[2]) continue; // trees behind the driver need no leaves
+          PS.set(x - ox, KERB - .05, z - oz); QT.setFromAxisAngle(UP, a); SC.setScalar(s); M4.compose(PS, QT, SC); IM[k][0].setMatrixAt(n[k], M4); IM[k][1].setMatrixAt(n[k]++, M4); }
       }
       IM.forEach((p, k) => p.forEach(o => { o.count = n[k]; o.instanceMatrix.needsUpdate = true; }));
     });
@@ -437,7 +443,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   function* farTile(t) { // tall buildings as plain blocks and a scatter of trees
     const f = city.far[t.key], B = {}, boxes = f.length; let n = 0;
     for (let i = 0; i < boxes; i += 8) {
-      const [x, y, l, w, a, h, st, b0] = f.slice(i, i + 8), kind = st === 7 ? 'trim' : st === 5 ? 'trim' : F[st] ? st : 2, M = B[kind] ??= new Mesher(t.ox, t.oz), an = a * Math.PI / 128, c = Math.cos(an), s = -Math.sin(an), cx = t.ox + x, cz = t.oz - y, tn = (TINT[kind] ?? TINT[2])[hash(cx, cz) * (TINT[kind] ?? TINT[2]).length | 0], q = (i, j) => [cx + c * l / 4 * i - s * w / 4 * j, cz + s * l / 4 * i + c * w / 4 * j], e = [q(-1, 1), q(1, 1), q(1, -1), q(-1, -1)];
+      const [x, y, l, w, a, h, st, b0] = f.slice(i, i + 8), kind = st === 7 ? 'trim' : st === 5 ? 'trim' : F[st] ? st : 2, M = B[kind] ??= new Mesher(t.ox, t.oz), an = a * Math.PI / 128, c = Math.cos(an), s = -Math.sin(an), cx = t.ox + x, cz = t.oz - y; if (LM.hides(cx, cz)) continue; const tn = (TINT[kind] ?? TINT[2])[hash(cx, cz) * (TINT[kind] ?? TINT[2]).length | 0], q = (i, j) => [cx + c * l / 4 * i - s * w / 4 * j, cz + s * l / 4 * i + c * w / 4 * j], e = [q(-1, 1), q(1, 1), q(1, -1), q(-1, -1)];
       e.forEach((p, i) => { const r = e[(i + 1) % 4], d = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1, U = kind === 'trim' ? d / 3 : Math.max(1, Math.round(d / 3.3)) / TX.BAYS, V = kind === 'trim' ? (h - b0) / 3 : Math.max(1, Math.round((h - b0) / 3.3)) / TX.FLOORS; M.quad([p[0], b0 - .3, p[1]], [r[0], b0 - .3, r[1]], [r[0], h, r[1]], [p[0], h, p[1]], [-(r[1] - p[1]) / d, 0, (r[0] - p[0]) / d], [[0, 0], [U, 0], [U, V], [0, V]], tn); });
       M.quad([e[0][0], h, e[0][1]], [e[1][0], h, e[1][1]], [e[2][0], h, e[2][1]], [e[3][0], h, e[3][1]], [0, 1, 0], [[.004, .004], [.004, .004], [.004, .004], [.004, .004]], [.6, .6, .58]); if (++n % 12 === 0) yield;
     }
@@ -479,10 +485,10 @@ export async function buildWorld(scene, city, Q, base, step) {
     } while (performance.now() < end); return true;
   }
   W.offTile.push(t => { const f = fars.get(t.key); if (f) f.group.visible = true; });
-  W.update = (x, z, vx, vz) => { if (Math.hypot(x - wx, z - wz) > 40) plan(x, z, vx, vz); if (Math.hypot(x - sx, z - sz) > 8) { sx = x; sz = z; for (const t of W.tiles.values()) for (const e of t.items) see(e); } pump(Q.budget); };
+  W.update = (x, z, vx, vz) => { if (Math.hypot(x - wx, z - wz) > 40) plan(x, z, vx, vz); if (Math.hypot(x - sx, z - sz) > 8) { sx = x; sz = z; for (const t of W.tiles.values()) for (const e of t.items) see(e); } LM.update(x, z); pump(Q.budget); };
   W.loaded = (x, z, r) => want.length > 0 && want.every(([k, , d]) => d > r || W.tiles.get(k)?.done);
   W.goto = async (x, z, r, say = () => {}) => { // blocks until everything within r is there
-    plan(x, z); sx = x; sz = z; const need = want.filter(w => w[2] <= r); let tries = 0;
+    plan(x, z); sx = x; sz = z; LM.update(x, z, true); const need = want.filter(w => w[2] <= r); let tries = 0;
     for (;;) { const n = need.filter(([k]) => W.tiles.get(k)?.done).length; say(n / Math.max(1, need.length)); if (n === need.length) break; if (W.offline && ++tries > 1500) throw new Error('internet uzildi'); const work = pump(24); await new Promise(r => setTimeout(r, work ? 0 : 20)); }
     for (const t of W.tiles.values()) for (const e of t.items) see(e);
   };

@@ -416,7 +416,7 @@ def run(t):
 def tiles():
     c=P['city'].buffer(60);x0,y0,x1,y1=c.bounds;W0=[(69.115-LO)*KX+80,(41.155-LA)*KY+80,(69.53-LO)*KX-80,(41.425-LA)*KY-80];shapely.prepare(c)
     return [(i,j) for i in range(math.floor(x0/T),math.ceil(x1/T)) for j in range(math.floor(y0/T),math.ceil(y1/T)) if c.intersects(box(i*T,j*T,i*T+T,j*T+T)) and i*T>=W0[0] and j*T>=W0[1] and i*T+T<=W0[2] and j*T+T<=W0[3]]
-PLACES=[('Amir Temur xiyoboni',150,-95),('Mustaqillik maydoni',-900,150),('Tashkent City',-2560,-60),('Humo Arena',-2320,-520),('Magic City',-2900,-1010),('Chorsu bozori',-3600,1560),('Hazrati Imom majmuasi',-3150,2760),('Teleminora',520,3600),('Bunyodkor stadioni',-5450,-3250),('Janubiy vokzal',-4470,-5650),('Toshkent aeroporti',-1100,-5300),('Compass Mall',4100,-7850),('Yangi Toshkent stadioni',16330,-4300),('Olimpiya shaharchasi',12200,1100)]
+PLACES=[('Amir Temur xiyoboni',150,-95),('Mustaqillik maydoni',-900,150),('Tashkent City',-2560,-60),('Humo Arena',-2320,-520),('Magic City',-2900,-1010),('Chorsu bozori',-3600,1560),('Hazrati Imom majmuasi',-3150,2760),('Teleminora',520,3600),('NBU',430,2640),('Nest One',-2230,-60),('Do‘stlik saroyi',-3080,-380),('Shimoliy vokzal',540,-2090),('Avtovokzal',-7150,-6010),('Bunyodkor stadioni',-5450,-3250),('Janubiy vokzal',-4470,-5650),('Toshkent aeroporti',-1100,-5300),('Compass Mall',4100,-7850),('Yangi Toshkent stadioni',16330,-4300),('Olimpiya shaharchasi',12200,1100)]
 def index():
     os.makedirs('site/city',exist_ok=True)
     for f in os.listdir('site/city'):os.remove('site/city/'+f)
