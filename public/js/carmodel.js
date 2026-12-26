@@ -19,19 +19,20 @@ export function carMaterial(t, inst) { // t: col, orm (R paint mask, G rough, B 
 const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
 const geo = q => {
   const g = new THREE.BufferGeometry(), p = Float32Array.from(dec(q.p, Int16Array), v => v / 10000), n = dec(q.n, Int8Array);
-  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n, v => v / 127), 3)); g.setAttribute('uv', new THREE.BufferAttribute(dec(q.u, Uint16Array), 2, true)); g.setIndex(new THREE.BufferAttribute(dec(q.i, Uint16Array), 1)); return g;
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n, v => v / 127), 3)); g.setAttribute('uv', new THREE.BufferAttribute(dec(q.u, Uint16Array), 2, true)); g.setIndex(new THREE.BufferAttribute(dec(q.i, q.w ? Uint32Array : Uint16Array), 1)); return g;
 };
-export async function loadModel(base, id, size, side = size) { // side: resolution of the maps that are not colour
+export async function loadModel(base, id, size, side = size, fine = false) { // side: resolution of the maps that are not colour; fine: also the detailed version, for the player's own car
   const r = await fetch(base + `cars/${id}.json`); if (!r.ok) throw new Error(id + ' ' + r.status); const J = await r.json(), L = new THREE.TextureLoader();
   const T = await Promise.all(['col', 'orm', 'nor', 'aux'].map(k => new Promise((ok, no) => L.load(base + `cars/${id}_${k}.webp`, t => {
     const px = k === 'col' ? size : side; if (px < t.image.width) { const c = document.createElement('canvas'); c.width = c.height = px; const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(t.image, 0, 0, px, px); t = new THREE.CanvasTexture(c); }
     t.flipY = false; t.anisotropy = 8; if (k === 'col') t.colorSpace = THREE.SRGBColorSpace; ok(t);
   }, undefined, no))));
-  const G = {}; for (const k of ['body', 'wheel', 'bodyLo', 'wheelLo', 'far']) G[k] = geo(J[k]);
+  if (fine && J.fine) { const q = await fetch(base + `cars/${id}_hi.json`); if (q.ok) Object.assign(J, await q.json()); }
+  const G = {}; for (const k of ['body', 'wheel', 'bodyLo', 'wheelLo', 'far', 'hi', 'hwheel', 'glass']) if (J[k]) G[k] = geo(J[k]); // hi, hwheel, glass: finer versions for the player's own car
   return { ...J, ...G, id, tex: { col: T[0], orm: T[1], nor: T[2], aux: T[3] } };
 }
 
-export const IDS = ['cobalt', 'malibu', 'damas', 'k5', 'han', 'song'];
+export const IDS = ['cobalt', 'gentra', 'malibu', 'damas', 'k5', 'han', 'song', 'seal'];
 // Every frame: begin(camera), add(...) for each visible car, end(). Three detail levels per model.
 export class Fleet {
   constructor(scene, models, Q, glow) {
@@ -71,14 +72,15 @@ const EL = new Float32Array(16), E2 = new Float32Array(16);
 
 // Cars left at the kerb and in car parks. They only move when something hits them.
 const PCOL = ['#c2c2be', '#c2c2be', '#c6c6c1', '#bdbcb5', '#8f9497', '#5f656a', '#17191c', '#17191c', '#2c3238', '#7d1512', '#143a78', '#a08f70', '#23483a', '#4b2320'].map(c => new THREE.Color(c)), LIN = PCOL.map(c => [c.r, c.g, c.b]);
-export const pick = r => (r < .34 ? 'cobalt' : r < .5 ? 'damas' : r < .63 ? 'malibu' : r < .77 ? 'k5' : r < .88 ? 'song' : 'han');
+const MIX = [['cobalt', .28], ['gentra', .53], ['damas', .65], ['malibu', .76], ['k5', .84], ['song', .92], ['han', .96], ['seal', 1.01]];
+export const pick = r => MIX.find(q => r < q[1])[0];
 export const colour = (id, r) => (id === 'damas' ? LIN[r < .8 ? 0 : 5] : LIN[r * LIN.length | 0]);
 export class Parked {
   constructor(W, Grid, models) { this.W = W; this.act = new Set(); this.g = W.parked = new Grid(8); this.b = new Grid(60); W.moreGrids = [this.g, this.b]; this.J = Object.fromEntries(models.map(m => [m.id, m])); }
   add(t) {
     this.g.tag = this.b.tag = t.key; for (const [x, , z, yaw] of t.parked) {
       const r = Math.abs(Math.sin(x * 91.7 + z) * 43758.5) % 1, r2 = Math.abs(Math.sin(z * 37.1 + x) * 24634.6) % 1, id = pick(r), m = this.J[id];
-      const c = { x, z, y: this.W.height(x, z), yaw: yaw + (r2 - .5) * .07, id, c: colour(id, r2), vx: 0, vz: 0, spin: 0, still: 1, hw: m.W - .02, hl: (m.F - m.B) / 2, mass: { damas: 830, cobalt: 1120, malibu: 1540, k5: 1500, han: 2170, song: 1720 }[id], onHit: q => this.act.add(q) };
+      const c = { x, z, y: this.W.height(x, z), yaw: yaw + (r2 - .5) * .07, id, c: colour(id, r2), vx: 0, vz: 0, spin: 0, still: 1, hw: m.W - .02, hl: (m.F - m.B) / 2, mass: { damas: 830, cobalt: 1120, gentra: 1170, malibu: 1540, k5: 1500, han: 2170, song: 1720, seal: 1980 }[id], onHit: q => this.act.add(q) };
       this.reg(c); this.b.add(x, z, x, z, c);
     }
     this.g.tag = this.b.tag = null;

@@ -77,20 +77,29 @@ function setTime(k) {
 /* ---------- the player's car ---------- */
 const root = new THREE.Group(), body = new THREE.Group(); root.add(body); scene.add(root);
 const PAINT = ['#b9b9b5', '#101216', '#8d0a0a', '#8f9396', '#0c2f6b', '#0d4a34', '#5b6268'];
-const ORDER = ['malibu', 'cobalt', 'k5', 'han', 'song', 'damas', 'sport']; let model = store.get('car', 'malibu'); if (forced.car) model = forced.car; if (!CARS[model]) model = 'malibu';
+const ORDER = ['malibu', 'gentra', 'cobalt', 'k5', 'han', 'seal', 'song', 'damas', 'sport']; let model = store.get('car', 'malibu'); if (forced.car) model = forced.car; if (!CARS[model]) model = 'malibu';
 let rig = null, fleet, parked, tags, lightsOn = false, carEnv, busy = 0; const glowT = TX.glow();
 const beam = new THREE.SpotLight('#fff3dc', 0, 120, .55, .8, .9); beam.position.set(0, .7, 2); beam.target.position.set(0, -.6, 22); body.add(beam, beam.target);
 const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowT, color: '#000', transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 })); shade.renderOrder = 1; root.add(shade); // soft contact shadow
 const hubs = S => [0, 1, 2, 3].map(i => { const st = new THREE.Group(), sp = new THREE.Group(), side = new THREE.Group(); side.add(sp); if (i % 2) side.rotation.y = Math.PI; st.add(side); st.position.set(0, 0, i < 2 ? S.a : -S.b); return { st, sp, side, flip: i % 2 ? -1 : 1 }; });
 
+const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); // casts a shadow without being seen
 async function roadRig(id) { // baked Chevrolet, Kia and BYD models
-  const J = await loadModel(base, id, Q.detail ? 2048 : 1024), S = CARS[id], m = carMaterial(J.tex), g = new THREE.Group(), B = new THREE.Mesh(J.body, m), cab = cabin(J, S, $('#map')); B.castShadow = B.receiveShadow = true; g.position.z = S.a - S.wb / 2; g.add(B, cab.group); cab.group.visible = false;
-  const wheels = hubs(S); wheels.forEach((w, i) => { const o = new THREE.Mesh(J.wheel, m); o.castShadow = o.receiveShadow = true; w.sp.add(o); w.st.position.x = (i % 2 ? -1 : 1) * (J.W - J.tw / 2 - .03); });
+  const J = await loadModel(base, id, Q.detail ? 2048 : 1024, undefined, true), S = CARS[id], m = carMaterial(J.tex), g = new THREE.Group(), B = new THREE.Mesh(J.body, m), cab = cabin(J, S, $('#map')); B.castShadow = B.receiveShadow = true; g.position.z = S.a - S.wb / 2; g.add(B, cab.group); cab.group.visible = false;
+  let H, glass; if (J.hi) { // finer shell with a cabin behind clear glass; from the driver's seat the plain shell is enough
+    H = new THREE.Mesh(J.hi, m); H.castShadow = false; H.receiveShadow = true; glass = new THREE.Mesh(J.glass, new THREE.MeshStandardMaterial({ color: '#0d1416', transparent: true, opacity: .38, roughness: .12, metalness: 0, depthWrite: false, side: 2 })); glass.renderOrder = 5; g.add(H, glass);
+  }
+  let front; if (H) { // what the driver sees of the car itself: bonnet, wings and mirrors
+    const p = J.body.attributes.position, x = J.body.index, k = []; for (let i = 0; i < x.count; i += 3) { const v = [x.getX(i), x.getX(i + 1), x.getX(i + 2)], z = (p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3, q = v.reduce((a, j) => a + Math.abs(p.getX(j)), 0) / 3, y = v.reduce((a, j) => a + p.getY(j), 0) / 3; if (z > J.cab.ws[0] - .02 && y < J.cab.y[0] + .03 || q > J.W * .985 && z > .2) k.push(...v); }
+    const f = new THREE.BufferGeometry(); for (const a in J.body.attributes) f.setAttribute(a, J.body.attributes[a]); f.setIndex(k); front = new THREE.Mesh(f, m); front.visible = false; g.add(front);
+  }
+  const outside = on => { if (H) { H.visible = glass.visible = on; front.visible = !on; B.material = ghost; } };
+  const wheels = hubs(S); wheels.forEach((w, i) => { const o = new THREE.Mesh(J.hwheel ?? J.wheel, m); o.castShadow = o.receiveShadow = true; w.sp.add(o); w.st.position.x = (i % 2 ? -1 : 1) * (J.W - J.tw / 2 - .03); });
   return {
     g, wheels, eye: cab.eye.clone().setZ(cab.eye.z + g.position.z), hood: cab.hood.clone().setZ(cab.hood.z + g.position.z), pitch: -.06,
-    paint: c => m.color.set(c), view: i => { cab.group.visible = i === 1; }, env: (t, k) => root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { const inn = cab.group.getObjectById(o.id); o.material.envMap = t; o.material.envMapIntensity = k * (inn ? .45 : 1); o.material.needsUpdate = true; } }),
+    paint: c => m.color.set(c), view: i => { cab.group.visible = i === 1; outside(i !== 1); }, env: (t, k) => root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { const inn = cab.group.getObjectById(o.id); o.material.envMap = t; o.material.envMapIntensity = k * (inn ? .45 : 1); o.material.needsUpdate = true; } }),
     update(gear) { m.userData.lamp.value.set(lightsOn ? 8 : .6, (car.brk > .05 ? 5 : 0) + (lightsOn ? .8 : .4)); if (cam === 1) cab.update(car, W.night.value, gear); },
-    dispose() { cab.dispose(); for (const k of ['body', 'wheel', 'bodyLo', 'wheelLo', 'far']) J[k].dispose(); Object.values(J.tex).forEach(t => t.dispose()); m.dispose(); },
+    dispose() { cab.dispose(); for (const k of ['body', 'wheel', 'bodyLo', 'wheelLo', 'far', 'hi', 'hwheel', 'glass']) J[k]?.dispose(); glass?.material.dispose(); front?.geometry.dispose(); Object.values(J.tex).forEach(t => t.dispose()); m.dispose(); },
   };
 }
 async function sportRig(who = () => ({ steer: car.steer, brake: car.brk > .05, lights: lightsOn })) {

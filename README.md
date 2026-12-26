@@ -40,6 +40,9 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 ### Butun shahar (2026-12-26)
 `python3 city/fetch.py` (Overture Maps), keyin `python3 data/city.py prep`, `tiles`, `index`. Natija: `site/city.json` va `site/city/*.json` (2 km fayl, ichida 500 m bo'laklar). Brauzerda `js/tiles.js` o'qiydi, `js/world.js` yurish davomida quradi.
 
+### Sketchfab modellari
+`node data/import.mjs malibu gentra han song seal` yuklab olingan glTF fayllarni (`up/`, repozitoriyda yo'q) `site/cars/<id>.json` va faqat o'yinchining mashinasi uchun `<id>_hi.json` ga aylantiradi. Materiallar ro'yxati `data/cars/imports.mjs` da.
+
 ### Mashhur joylar, ko'rinish va tezlik
 
 `python3 data/landmarks.py` xaritadan binolar konturi, metro bekatlari, estakada va ustunlarni `public/landmarks.json` ga chiqaradi. `public/js/landmarks.js` shu konturlar ustiga binolarni kod bilan quradi va yaqinlashganda ko'rsatadi. `public/js/look.js` tuman, rang va devor soyasi, `public/js/pace.js` esa kadr vaqtini o'lchab tasvirni qurilma kuchiga moslaydi.
@@ -50,4 +53,8 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - Sport kupe: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © Darmstadt Graphics Group, Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), o'zgartirilgan.
 - Daraxtlar va ularning rasmlari: [EZ-Tree](https://github.com/dgreenheck/ez-tree), MIT (`licenses/ez-tree.txt`).
 - Three.js: MIT (`licenses/three.txt`).
-- Chevrolet, Kia va BYD modellari shu loyiha uchun kod bilan chizilgan (`data/cars/`), maysa rasmi ham (`data/grass.py`). Nomlar egalarining tovar belgilari, loyiha bu kompaniyalar bilan bog'liq emas.
+- Malibu, BYD Han, BYD Song Plus, BYD Seal (`public/cars/`): [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). O'yin uchun o'zgartirilgan (yengillashtirilgan, qayta bo'yalgan, davlat raqami qo'shilgan) va shu litsenziyada tarqatiladi. **Tijoratda ishlatib bo'lmaydi: bu modellar turganda saytda reklama va sotuv bo'lmasligi kerak.**
+- Gentra: [uzb_rx7](https://sketchfab.com/uzbek_supra), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), xuddi shunday o'zgartirilgan.
+- Cobalt, Damas va Kia K5 shu loyiha uchun kod bilan chizilgan (`data/cars/`), maysa rasmi ham (`data/grass.py`).
+
+Har bir qismning o'z litsenziyasi bor, bittasi hammasiga tegishli emas. Chevrolet, Kia va BYD nomlari egalarining tovar belgilari, loyiha bu kompaniyalar bilan bog'liq emas.

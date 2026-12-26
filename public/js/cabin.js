@@ -7,6 +7,8 @@ const STYLE = {
   k5: { dash: '#151618', low: '#1d1e21', trim: '#b9bec2', lcd: 1, screen: [.3, .125, .02], wide: 1, head: '#8e8f90' },
   han: { dash: '#1a1614', low: '#6e2f1f', trim: '#6b4a2f', lcd: 1, screen: [.37, .215, .07], head: '#c9c2b4' },
   song: { dash: '#1b1c1f', low: '#2c3440', trim: '#8f989e', lcd: 1, screen: [.33, .19, .07], head: '#b4b3ae' },
+  gentra: { dash: '#2a2a2a', low: '#5a5650', trim: '#8f9496', lcd: 0, screen: [.2, .12, 0], head: '#bdb9ae' },
+  seal: { dash: '#17181b', low: '#39424c', trim: '#9aa3a8', lcd: 1, screen: [.35, .2, .07], head: '#a9abab' },
   damas: { dash: '#4a4b4b', low: '#5a5a58', trim: '#3c3d3d', lcd: 0, plain: 1, head: '#c9c7be' },
 };
 export function cabin(J, S, mapCanvas) {
