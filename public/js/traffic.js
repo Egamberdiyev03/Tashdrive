@@ -95,12 +95,12 @@ export class Traffic {
     this.roam(P); if (this.lead) { this.led = 1; this.follow(this.lead, dt); return; } if (this.led) { this.led = 0; for (const c of this.cars) if (c.on) this.adopt(c); }
     for (const c of this.cars) {
       if (c.i >= this.n && !c.on && !c.bus) continue; if (c.on && (this.friends.length || this.bots.length)) this.shove(c);
-      if (!c.on || Math.hypot(c.x - P.x, c.z - P.z) > 340 || (c.wait > 25 || c.rest > 20) && Math.hypot(c.x - P.x, c.z - P.z) > 60) { c.on = false; c.z = 1e5; if (c.i < (this.thin ? Math.min(this.thin, this.n) : this.n) || c.bus) this.spawn(c, P, first); if (!c.on) continue; }
+      if (!c.on || Math.hypot(c.x - P.x, c.z - P.z) > 340 || this.done(c, P)) { c.on = false; c.z = 1e5; if (c.i < (this.thin ? Math.min(this.thin, this.n) : this.n) || c.bus) this.spawn(c, P, first); if (!c.on) continue; }
       if (c.tum) { c.br = 0; continue; }
       let want = c.max; const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
       if (c.stun > 0) { c.stun -= dt; this.slide(c, dt); continue; }
-      // obstacles in the lane ahead
-      let block = false;       const look = 5 + c.hl + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.bots, ...this.cars]) { if (o === c || o.on === false) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; const ol = o.hl ?? .5; if (f < 0 || f > look + ol + 1 || c.bus && o.bus && o.e !== c.e) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } } }
+      // obstacles in the lane ahead; when cars from different sides wait for each other, the one with the lower number goes first
+      let block = false; c.push = c.wait > 12 ? 5 : (c.push ?? 0) - dt; const look = 5 + c.hl + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.bots, ...this.cars]) { if (o === c || o.on === false) continue; if (c.push > 0 && o.wait > 6 && o.i > c.i && Math.cos(o.yaw - c.yaw) < .94) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; const ol = o.hl ?? .5; if (f < 0 || f > look + ol + 1 || c.bus && o.bus && o.e !== c.e) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } } }
       for (const g of this.w.signals) { // stop with the bumper at the line, unless it turns yellow too late to brake
         const dx = g.x - c.x, dz = g.z - c.z; if (Math.abs(dx) > 55 || Math.abs(dz) > 55 || g.hx * sn + g.hz * cs < .8) continue; const f = dx * sn + dz * cs - c.hl, l = dz * sn - dx * cs, u = g.arm < 0 ? -l : l; if (f < -.6 || f > 45 || (c.bus ? Math.abs(l) > 24 : u < 0 || u > Math.abs(g.arm) * 2 + 1)) continue; // l: how far right of the car the pole stands
         const [go] = lamp(g.k, g.o, this.w.time.value); if (go === 2 || go === 1 && c.v * c.v / 11 > f) continue; want = Math.min(want, Math.max(0, (f - .7) * .65));
@@ -120,6 +120,9 @@ export class Traffic {
       const k = 2 * Math.sin(dy) / ahead; c.yaw += Math.max(-.32, Math.min(.32, k)) * c.v * dt; c.vx = Math.sin(c.yaw) * c.v; c.vz = Math.cos(c.yaw) * c.v; c.x += c.vx * dt; c.z += c.vz * dt;
       c.rot += c.v * dt / c.J.r; c.st += (Math.max(-.5, Math.min(.5, k * c.J.wb)) - c.st) * Math.min(1, dt * 8);
     }
+  }
+  done(c, P) { // a car that will not move again leaves, sooner when nobody is looking at it
+    if (!(c.wait > 25 || c.rest > 20)) return false; const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz); return d > 60 || d > 14 && dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw) < -9 || c.wait > 60 && d > 24;
   }
   pool(c, s, k, high) { const o = this.pools; if (o.count >= 60) return; const l = high ? 34 : 15, w = high ? 9 : 6.5, m = c.J.F + l / 2 - .4; PM.set(k * w, 0, s * l, c.x + s * m, 0, 1, 0, (c.friend ? c.y : 0) + .04, -s * w, 0, k * l, c.z + k * m, 0, 0, 0, 1); o.setMatrixAt(o.count++, PM); }
   draw(T = 0) {

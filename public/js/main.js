@@ -211,7 +211,7 @@ function nearest(x, z, f = () => true) {
   return o;
 }
 function respawn(x, z, yaw) {
-  mend(); const sp = race?.spot(); if (sp) { car.place(sp.x, sp.z, sp.yaw); parked?.clear(car.x, car.z, 5.5); camYaw = sp.yaw; skid.last = []; return; } let n = nearest(x, z, r => 'petur'.includes(r.c) && r.w > 6) ?? nearest(x, z); if (!n) { car.place(x, z, yaw ?? 0); return; } let a = n.yaw; if (!n.r.o && yaw != null && Math.cos(a - yaw) < 0) a += Math.PI;
+  mend(); const sp = race?.spot(); if (sp) { car.place(sp.x, sp.z, sp.yaw); parked?.clear(car.x, car.z, 5.5); camYaw = sp.yaw; skid.last = []; return; } let n = nearest(x, z, r => 'petur'.includes(r.c) && r.w > 6) ?? nearest(x, z); { const q = nearest(x, z); if (n && q && n.d > q.d + 60) n = q; } if (!n) { car.place(x, z, yaw ?? 0); return; } let a = n.yaw; if (!n.r.o && yaw != null && Math.cos(a - yaw) < 0) a += Math.PI;
   const ln = Math.max(1, Math.round((n.r.w - .8) / 3.6)), o = n.r.o ? (ln % 2 ? 0 : (n.r.w - .8) / ln / 2) : n.r.w / 4; car.place(n.x - Math.cos(a) * o, n.z + Math.sin(a) * o, a); parked?.clear(car.x, car.z, 5.5); camYaw = a; skid.last = [];
 }
 /* ---------- accidents ---------- */
