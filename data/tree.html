@@ -1,0 +1,17 @@
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {Tree,TreePreset} from '/node_modules/@dgreenheck/ez-tree/build/ez-tree.es.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+window.bake=async(cfg)=>{
+  const t=new Tree();const o=structuredClone(TreePreset[cfg.preset]);
+  const mix=(a,b)=>{for(const k in b)if(typeof b[k]==='object')mix(a[k]??={},b[k]);else a[k]=b[k]};mix(o,cfg.o);
+  t.loadFromJson(o);t.generate();
+  const s=new THREE.Scene();const bx=new THREE.Box3().setFromObject(t);const h=bx.max.y;
+  const out=[];
+  t.traverse(m=>{if(m.isMesh&&m.geometry.attributes.position?.count){const g=m.geometry.clone();g.scale(1/h,1/h,1/h);
+    const leaf=out.length===1;const n=new THREE.Mesh(g,new THREE.MeshStandardMaterial({name:leaf?'leaf':'bark'}));n.name=n.material.name;out.push(g.index?g.index.count/3:0);s.add(n)}});
+  const ab=await new GLTFExporter().parseAsync(s,{binary:true});
+  let b='';new Uint8Array(ab).forEach(x=>b+=String.fromCharCode(x));return{b:btoa(b),tris:out,h,w:bx.max.x-bx.min.x};
+};window.ok=1;
+</script>

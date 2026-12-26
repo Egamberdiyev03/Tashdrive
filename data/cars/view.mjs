@@ -1,0 +1,9 @@
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';
+const{chromium}=createRequire('/')('playwright');const T={js:'text/javascript',html:'text/html'};
+const srv=http.createServer((q,r)=>{try{const f='/home/user/game'+q.url.split('?')[0];r.setHeader('content-type',T[f.split('.').pop()]||'x/y');r.end(fs.readFileSync(f))}catch{r.statusCode=404;r.end()}}).listen(0);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:900,height:500}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>/rror/.test(m.text())&&!/Driver/.test(m.text())&&console.log(m.text().slice(0,500)));
+await p.goto(`http://localhost:${srv.address().port}/data/cars/index.html`);await p.waitForFunction('window.ok',null,{timeout:15000});const[,,mode,...ids]=process.argv;
+if(mode==='bake'){fs.mkdirSync('/home/user/game/site/cars',{recursive:true});for(const id of ids){const r=await p.evaluate(i=>bake(i),id);fs.writeFileSync(`/home/user/game/site/cars/${id}.json`,r.geo);let s=r.geo.length;for(const k in r.im){const d=Buffer.from(r.im[k],'base64');s+=d.length;fs.writeFileSync(`/home/user/game/site/cars/${id}_${k}.webp`,d)}console.log(id,r.tri,(s/1024|0)+'KB')}}
+else{ // v ids: big views (3/4 front, side, 3/4 rear, front, rear); q ids: 3/4 front and rear only
+const col={cobalt:'#d9d9d5',malibu:'#123a66',k5:'#3a3f45',han:'#d9d9d5',song:'#2d4a52',damas:'#d9d9d5'};await p.setViewportSize({width:1200,height:620});await p.evaluate(()=>big());const A=[[.62,1.25,6],[1.5708,.95,6.6],[2.5,1.35,6],[0,.8,6],[3.1416,.9,6]];for(const id of ids)for(const k of mode==='q'?[0,2]:mode==='f'?[0,3]:mode==='r'?[2,4]:[0,1,2,3,4]){const[a,el,d]=A[k],n=await p.evaluate(([i,a,c,e,d])=>show(i,a,c,e,d),[id,a,col[id],el,d]);await p.screenshot({path:`/tmp/c_${id}_${k}.png`});if(!k)console.log(id,n)}}
+await b.close();srv.close();

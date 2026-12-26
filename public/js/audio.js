@@ -1,0 +1,37 @@
+// Synthesised engine, tyres, wind, horn and impacts (no samples)
+export class Sound {
+  kind(S) { this.S = S; this.mul = { 3: [.5, 1, 1.5, 3, 4.5, 6], 4: [.5, 1, 2, 4, 6, 8], 6: [.5, 1, 1.5, 3, 4.5, 6] }[S.cyl ?? 4]; }
+  start() {
+    if (this.c) { this.c.resume(); return; }
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    const c = this.c = new A(), g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
+    this.out = g(.55, c.destination);
+    const comp = c.createDynamicsCompressor(); comp.connect(this.out);
+    // engine: harmonics of the crank fed through a soft clipper and a throttle-driven low-pass
+    this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.Q.value = .8; this.eng = g(0, comp); this.lp.connect(this.eng);
+    const sh = c.createWaveShaper(); sh.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 2.4)); sh.connect(this.lp);
+    this.osc = [[.5, .32, 'sawtooth'], [1, .25, 'triangle'], [1.5, .42, 'sawtooth'], [3, .3, 'sawtooth'], [4.5, .1, 'square'], [6, .08, 'sawtooth']].map(([m, v, t]) => { const o = c.createOscillator(); o.type = t; o.detune.value = Math.random() * 14 - 7; o.connect(g(v, sh)); o.start(); return [o, m]; });
+    // electric drive: inverter whine that climbs with road speed
+    this.ev = g(0, comp); this.wh = [[1, .5, 'sine'], [2.02, .22, 'triangle'], [5.1, .12, 'sine']].map(([m, v, t]) => { const o = c.createOscillator(); o.type = t; o.connect(g(v, this.ev)); o.start(); return [o, m]; });
+    const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.nb = b;
+    const noise = (type, f, q) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), n = g(0, comp); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; s.connect(fl); fl.connect(n); s.start(); return [n, fl]; };
+    this.sq = noise('bandpass', 950, 5); this.sq2 = noise('bandpass', 1650, 9); this.wind = noise('lowpass', 500, .5); this.road = noise('bandpass', 170, .8);
+    const lf = c.createOscillator(), lg = g(26, this.osc[2][0].detune); lf.frequency.value = 13; lf.connect(lg); lf.start();
+  }
+  update(car, inside, on) {
+    const c = this.c; if (!c) return; const t = c.currentTime, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k), v = Math.abs(car.speed), m = on ? 1 : 0;
+    const ev = this.S?.ev, M = this.mul; this.osc.forEach(([o, k], i) => set(o.frequency, Math.max(8, car.rpm) / 60 * (M?.[i] ?? k), .025)); for (const [o, k] of this.wh) set(o.frequency, (70 + v * 24) * k, .05); set(this.ev.gain, ev ? m * Math.min(.1, v / 90 + .001) * (.35 + car.thr * .9) * (inside ? .7 : 1) : 0);
+    set(this.lp.frequency, (260 + car.thr * 1700 + car.rpm * .22) * (inside ? .55 : 1)); set(this.eng.gain, ev ? 0 : m * (.11 + car.thr * .2 + car.rpm / 42000) * (car.shift > 0 ? .55 : 1));
+    const s = Math.min(1, Math.max(...car.wheels.map(w => w.road ? w.slip : 0)) * .9);
+    set(this.sq[0].gain, m * s * .5); set(this.sq2[0].gain, m * s * .28); set(this.sq[1].frequency, 780 + v * 9); set(this.wind[0].gain, m * Math.min(.5, v * v / 5200)); set(this.wind[1].frequency, 300 + v * 14);
+    set(this.road[0].gain, m * Math.min(.5, v / 60 + (car.wheels.some(w => !w.road) ? v / 25 : 0)));
+  }
+  hit(v) {
+    const c = this.c; if (!c || v < .8) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), a = Math.min(1, v / 12); s.buffer = this.nb; f.type = 'lowpass'; f.frequency.value = 350 + a * 1800;
+    g.gain.setValueAtTime(a, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .16 + a * .3); s.connect(f); f.connect(g); g.connect(this.out); s.start(0, Math.random(), .6);
+  }
+  horn(on) {
+    const c = this.c; if (!c) return; if (on && !this.h) { const g = c.createGain(); g.gain.value = .16; g.connect(this.out); this.h = [g, ...[415, 520].map(f => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(g); o.start(); return o; })]; }
+    else if (!on && this.h) { this.h[0].gain.setTargetAtTime(0, c.currentTime, .02); this.h.slice(1).forEach(o => o.stop(c.currentTime + .15)); this.h = null; }
+  }
+}

@@ -1,0 +1,49 @@
+# TashDrive
+
+Butun Toshkent bo'ylab brauzerda mashina haydash o'yini. Do'stingizga havola yuborib, birga haydaysiz.
+
+## Tuzilishi
+
+- `public/`: o'yinning o'zi (statik fayllar, Three.js).
+- `src/worker.js`: do'stlar serveri. `/xona/<kod>` manzilida WebSocket ochadi va xonadagilarning xabarlarini bir-biriga uzatadi. Hech narsa saqlamaydi.
+- `data/`, `city/`: xarita, mashina va daraxtlarni tayyorlaydigan skriptlar.
+
+## Kompyuterda ishga tushirish
+
+```
+npm install
+npm run dev     # http://localhost:8787
+npm test        # do'stlar serverini tekshiradi
+```
+
+## Cloudflare'ga joylash (bepul)
+
+1. [Cloudflare](https://dash.cloudflare.com) hisobini oching.
+2. Workers & Pages bo'limida **Create application**, keyin **GitHub**'ni tanlang va shu repozitoriyni ulang.
+3. Worker nomi `tashdrive` bo'lsin, qolganini o'zgartirmasdan **Save and Deploy**'ni bosing.
+
+Shundan keyin `main`ga tushgan har bir o'zgarish saytga o'zi chiqadi.
+
+Bepul tarif chegarasi: do'stlar serveriga kuniga 100 000 so'rov (kelgan 20 ta xabar bitta so'rov hisoblanadi) va 13 000 GB-s. Bir kishi haydaganda server umuman ishlatilmaydi. Chegara tugasa, birga haydash ertasi kungacha ishlamaydi, o'yinning o'zi ochilaveradi.
+
+## Ma'lumotlarni qayta tayyorlash
+
+Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
+
+1. `python3 data/fetch.py` Overture Maps (OpenStreetMap) ma'lumotini oladi
+2. `python3 data/build_map.py` -> `site/map.json`
+3. `node data/car.mjs` -> `site/car.glb`, keyin base64 qilib `site/car.json` (manba: Khronos glTF-Sample-Assets, CarConcept.glb, `dl/` ichida)
+   Chevrolet, Kia, BYD modellari: `cd data/cars && node view.mjs bake cobalt malibu k5 han song damas` -> `site/cars/` (shakl `shape.js`, o'lcham va chizmalar `specs.js`)
+4. `node data/tree.mjs` -> `data/tree_*.glb`, keyin base64 qilib `site/tex/tree_*.json`
+5. `cp site/js/car.js data/_car.mjs && node data/specs.mjs` har bir mashinaning fizika sinovi, `node data/shot.mjs <jobs>` brauzer sinovi
+
+### Butun shahar (2026-12-26)
+`python3 city/fetch.py` (Overture Maps), keyin `python3 data/city.py prep`, `tiles`, `index`. Natija: `site/city.json` va `site/city/*.json` (2 km fayl, ichida 500 m bo'laklar). Brauzerda `js/tiles.js` o'qiydi, `js/world.js` yurish davomida quradi.
+
+## Litsenziyalar
+
+- Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.
+- Sport kupe: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © Darmstadt Graphics Group, Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), o'zgartirilgan.
+- Daraxtlar va ularning rasmlari: [EZ-Tree](https://github.com/dgreenheck/ez-tree), MIT (`licenses/ez-tree.txt`).
+- Three.js: MIT (`licenses/three.txt`).
+- Chevrolet, Kia va BYD modellari shu loyiha uchun kod bilan chizilgan (`data/cars/`), maysa rasmi ham (`data/grass.py`). Nomlar egalarining tovar belgilari, loyiha bu kompaniyalar bilan bog'liq emas.
