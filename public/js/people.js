@@ -135,5 +135,6 @@ export class Crowd {
       p.kind = kind; p.ph += kind === 'walk' ? p.now * dt / (1.42 * p.s0) : kind === 'run' ? p.now * dt / 2.5 : dt / (kind === 'phone' ? 9 : 7); if (W.onRoad(p.x, p.z)) on.push(p);
     }
   }
-  draw() { const c = this.P.cam; for (const p of this.l) { if (!p.on || Math.hypot(p.x - c.x, p.z - c.z) > (this.P.Q.detail ? 110 : 80)) continue; p.rows = People.rows(p.kind ?? p.act, p.ph); this.P.add(p); } }
+  hides(p, c) { const e = this.eye; if (!e) return false; const dx = p.x - c.x, dz = p.z - c.z, X = e.x - c.x, Z = e.z - c.z, D = Math.hypot(X, Z) || 1, f = (dx * X + dz * Z) / D, l = Math.abs(dx * Z - dz * X) / D; return Math.hypot(dx, dz) < 1.4 || f > -.3 && f < D - 1 && l < .55 + .6 * f / D; } // someone between the lens and the player is left out
+  draw() { const c = this.P.cam; for (const p of this.l) { if (!p.on || Math.hypot(p.x - c.x, p.z - c.z) > (this.P.Q.detail ? 110 : 80) * (this.far ?? 1) || !p.fall && this.hides(p, c)) continue; p.rows = People.rows(p.kind ?? p.act, p.ph); this.P.add(p); } }
 }

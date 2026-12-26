@@ -1,11 +1,11 @@
 // Keeps the game smooth: measures real frame times and moves up or down a ladder of picture settings, one step at a time.
 const LADDER = [ // r: share of the preset's sharpness, sh: frames between shadow updates, near: how far trees and cars keep full detail, reach: how far cars are drawn
-  { r: 1.6, sh: 1, near: 1, reach: 1 }, { r: 1.3, sh: 1, near: 1, reach: 1 }, { r: 1, sh: 1, near: 1, reach: 1 }, { r: .88, sh: 2, near: .85, reach: 1 },
-  { r: .76, sh: 2, near: .7, reach: .85, ao: 0 }, { r: .66, sh: 3, near: .55, reach: .7, ao: 0 }, { r: .56, sh: 4, near: .4, reach: .6, ao: 0, post: 0 }, { r: .46, sh: 6, near: .3, reach: .5, ao: 0, post: 0 },
+  { r: 1.6, sh: 1, near: 1, reach: 1 }, { r: 1.3, sh: 1, near: 1, reach: 1 }, { r: 1, sh: 1, near: 1, reach: 1 }, { r: 1, sh: 2, near: .85, reach: 1, ao: 0 },
+  { r: .92, sh: 3, near: .68, reach: .85, ao: 0 }, { r: .86, sh: 4, near: .52, reach: .7, ao: 0, post: 0 }, { r: .8, sh: 5, near: .38, reach: .6, ao: 0, post: 0 }, { r: .72, sh: 6, near: .28, reach: .5, ao: 0, post: 0 }, // sharpness goes last: a coarse picture is what people notice first
 ];
 export class Pace {
-  constructor({ base, cap, min, store, apply }) { this.b = base; this.cap = cap; this.min = min; this.store = store; this.fn = apply; this.t = []; this.rest = 3; this.good = 0; this.block = 0; this.upAt = -1e9; this.now = 0; const k = +store.get('pace', 2); this.i = Number.isFinite(k) ? Math.max(0, Math.min(LADDER.length - 1, k)) : 2; this.set(this.i); }
-  set(i) { this.i = i; const s = LADDER[i]; this.s = { ...s, ratio: Math.max(this.min, Math.min(this.cap, this.b * s.r)) }; this.fn(this.s); this.store.set('pace', i); }
+  constructor({ base, cap, min, store, apply }) { this.b = base; this.cap = cap; this.min = min; this.store = store; this.fn = apply; this.t = []; this.rest = 3; this.good = 0; this.block = 0; this.upAt = -1e9; this.now = 0; const k = +store.get('pace2', 2); this.i = Number.isFinite(k) ? Math.max(0, Math.min(LADDER.length - 1, k)) : 2; this.set(this.i); }
+  set(i) { this.i = i; const s = LADDER[i]; this.s = { ...s, ratio: Math.max(this.min, Math.min(this.cap, this.b * s.r)) }; this.fn(this.s); this.store.set('pace2', i); }
   hold(s = 3) { this.rest = Math.max(this.rest, s); this.t.length = 0; } // after a jump or a reload the first seconds say nothing
   frame(dt) { // seconds since the last frame; returns how many ms may go into building the city this frame
     this.now += dt; const slow = this.avg = (this.avg ?? .017) * .9 + Math.min(dt, .1) * .1; if ((this.rest -= dt) > 0) return slow > .024 ? 2.5 : 4;

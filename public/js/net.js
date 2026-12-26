@@ -46,7 +46,8 @@ export class Net {
       const age = Math.max(0, (now - f.at) / 1000), live = age < 1.2, a = Math.min(age, .6), [x, z, yaw, vx, vz, r, st] = f.s, h = r * a / 2, cs = Math.cos(h), sn = Math.sin(h), tx = x + (vx * cs + vz * sn) * a, tz = z + (vz * cs - vx * sn) * a, ty = yaw + r * a;
       f.vx = live ? vx : 0; f.vz = live ? vz : 0; f.x += f.vx * dt; f.z += f.vz * dt; if (Math.hypot(tx - f.x, tz - f.z) > 12) { f.x = tx; f.z = tz; f.yaw = ty; }
       const k = 1 - Math.exp(-dt * 9); f.x += (tx - f.x) * k; f.z += (tz - f.z) * k; f.yaw += (live ? r * dt : 0) + turn(ty, f.yaw) * k; f.st += (st - f.st) * k;
-      f.v = f.vx * Math.sin(f.yaw) + f.vz * Math.cos(f.yaw); f.rot += f.v * dt / f.J.r; f.br = f.fl & 1; f.lights = !!(f.fl & 2); f.playing = !!(f.fl & 8); f.dist = Math.hypot(f.x - car.x, f.z - car.z); f.y += ((f.dist < 400 ? W.height(f.x, f.z) : 0) - f.y) * Math.min(1, dt * 14);
+      f.v = f.vx * Math.sin(f.yaw) + f.vz * Math.cos(f.yaw); f.rot += f.v * dt / f.J.r; f.br = f.fl & 1; f.lights = !!(f.fl & 2); f.high = !!(f.fl & 16); f.sig = f.fl >> 5 & 3; // bits 32 left, 64 right
+      f.playing = !!(f.fl & 8); f.dist = Math.hypot(f.x - car.x, f.z - car.z); f.y += ((f.dist < 400 ? W.height(f.x, f.z) : 0) - f.y) * Math.min(1, dt * 14);
       if (f.wt) { // the friend on foot: [x, z, heading, speed, which person]
         const g = f.wt, u = live ? g[3] * a : 0, wx = g[0] + Math.sin(g[2]) * u, wz = g[1] + Math.cos(g[2]) * u, w = f.w ??= { x: wx, z: wz, y: 0, yaw: g[2], ph: 0, me: 1, tint: [1, 1, 1] }; if (Math.hypot(wx - w.x, wz - w.z) > 8) { w.x = wx; w.z = wz; } w.k = Math.max(0, g[4] | 0); w.x += (wx - w.x) * k; w.z += (wz - w.z) * k; w.yaw += turn(g[2], w.yaw) * k; w.y = W.height(w.x, w.z); const v = live ? g[3] : 0, kind = v < .25 ? 'idle' : v < 3 ? 'walk' : 'run'; w.ph += kind === 'idle' ? dt / 7 : v * dt / (kind === 'walk' ? 1.42 : 2.6); w.rows = People.rows(kind, w.ph); w.dist = Math.hypot(w.x - car.x, w.z - car.z);
       } else f.w = null;
@@ -54,11 +55,11 @@ export class Net {
     }
     this.lead = lead?.peer ?? null; this.leader = lead; return lead ? lead.clock + (now - lead.at) / 1000 : null;
   }
-  /** me: {car, model, paint, brake, lights, horn, playing, name, day, clock, traffic} */
+  /** me: {car, model, paint, brake, lights, high, sig, horn, playing, name, day, clock, traffic} */
   send(dt, me) {
     if (!this.room || this.state === 'off') return; this.t += dt; this.idle += dt; if (this.t < 1 / 15) return; this.t = 0;
     const { car } = me, S = car.S, o = S.a - S.wb / 2, sn = Math.sin(car.yaw), cs = Math.cos(car.yaw), still = Math.hypot(car.vx, car.vz) < .05;
-    const p = { c: [r2(car.x + sn * o), r2(car.z + cs * o), r3(car.yaw % (Math.PI * 2)), still ? 0 : r2(car.vx + car.r * cs * o), still ? 0 : r2(car.vz - car.r * sn * o), still ? 0 : r3(car.r), r3(car.steer)], m: me.model, p: me.paint, f: (me.brake ? 1 : 0) | (me.lights ? 2 : 0) | (me.horn ? 4 : 0) | (me.playing ? 8 : 0), n: me.name, d: me.day, h: me.harm, r: me.race, w: me.walk ? [r2(me.walk.x), r2(me.walk.z), r3(me.walk.yaw % (Math.PI * 2)), r2(me.walk.v), me.walk.k] : null };
+    const p = { c: [r2(car.x + sn * o), r2(car.z + cs * o), r3(car.yaw % (Math.PI * 2)), still ? 0 : r2(car.vx + car.r * cs * o), still ? 0 : r2(car.vz - car.r * sn * o), still ? 0 : r3(car.r), r3(car.steer)], m: me.model, p: me.paint, f: (me.brake ? 1 : 0) | (me.lights ? 2 : 0) | (me.high ? 16 : 0) | me.sig << 5 | (me.horn ? 4 : 0) | (me.playing ? 8 : 0), n: me.name, d: me.day, h: me.harm, r: me.race, w: me.walk ? [r2(me.walk.x), r2(me.walk.z), r3(me.walk.yaw % (Math.PI * 2)), r2(me.walk.v), me.walk.k] : null };
     const need = this.list.some(f => f.peer > this.id && f.dist < FAR + 20); // someone near may be showing our traffic
     const key = JSON.stringify(p); if (!need && key === this.last && this.idle < 2) return; this.last = key; this.idle = 0;
     this.room.presence({ ...p, t: Math.round(performance.now()), k: r2(me.clock), q: need ? me.traffic(p.c[0], p.c[1]) : null }).catch(() => {});

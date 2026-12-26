@@ -23,7 +23,7 @@ const LAMP = `float c=mod(uT+vO+(vK>.5&&vK<1.5?22.:0.),44.),g=vK>1.5?30.:18.;flo
   diffuseColor.rgb=q;`;
 
 export async function transit({ scene, W, Q, base, std, put, post, wall }) {
-  const get = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); }), [sig, bus] = await Promise.all([get('signals.json'), get('bus.json')]);
+  const get = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); }), [sig, bus, div] = await Promise.all([get('signals.json'), get('bus.json'), get('divide.json')]); W.divide = div;
   const rows = key => { const a = sig[key] ?? [], o = []; for (let i = 0; i < a.length; i += 6) { const h = a[i + 2] * Math.PI / 128, x = a[i] / 10, z = a[i + 1] / 10; o.push({ x, z, h, hx: Math.cos(h), hz: -Math.sin(h), arm: a[i + 3] / 10, k: a[i + 4], o: a[i + 5] }); } return o; };
   W.stopLines = key => rows(key).map(e => [e.x + e.hz * e.arm, e.z - e.hx * e.arm, e.h, Math.min(16, Math.max(3, Math.abs(e.arm) * 2 - 2))]); // middle of the lanes the light rules
 

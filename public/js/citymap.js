@@ -1,6 +1,8 @@
 // Full-screen plan of Tashkent: metro lines, named places, search; pan, zoom, tap to start there.
 import { KINDS } from './places.js';
-const plain = t => t.toLowerCase().replace(/[‘’'`ʻʼ]/g, '').replace(/[^a-z0-9а-яё ]/g, ' ');
+// one spelling for search: Latin letters, no apostrophes, Cyrillic turned into Latin, h and x alike
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
+const plain = t => t.toLowerCase().normalize('NFC').replace(/[а-яёўқғҳ]/g, c => CYR[c]).replace(/[‘’'`ʻʼ]/g, '').replace(/x/g, 'h').replace(/[^a-z0-9 ]/g, ' ');
 export class CityMap {
   constructor(el, city, go, data = { p: [], m: [] }) {
     this.D = data; this.f = 'top'; this.q0 = ''; this.el = el; this.city = city; this.go = go; this.c = el.querySelector('canvas'); this.g = this.c.getContext('2d'); this.k = 0; this.x = 0; this.y = 0; this.me = null; this.pt = new Map(); this.T = city.t; this.has = new Set(Object.keys(city.far));

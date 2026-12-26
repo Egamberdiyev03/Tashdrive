@@ -66,6 +66,14 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - Poyga: `data/races.py` -> `public/races.json` (uchta yo'nalish, 5 metrlik nuqtalar), `public/js/race.js`. Yolg'iz: 5 ta bot. Do'st bilan: presence maydoni `r: [poyga, yo'nalish, boshlovchi, start (boshlovchining performance.now), kim, metr, marra ms yoki -1]`; qolganlar startni `f.off` bilan o'z soatiga o'tkazadi.
 - Manbalar: gazeta.uz va spot.uz dagi Shota Rustaveli loyihasi (har tomonda 3 mashina qatori, o'rtada 2 avtobus qatori).
 
+### Chiroqlar, qo'sh chiziq, yangi binolar
+- `public/js/lamps.js`: chiroqlar kaliti (yaqin, uzoq, chap, o'ng, avariya) va barcha mashinalardagi sariq miltillash. Klavishlar: L, G, Q, X, Z.
+- `public/js/net.js`, `f` maydoni: 1 tormoz, 2 chiroq, 4 signal, 8 o'yinda, 16 uzoq chiroq, 32 chap, 64 o'ng (avariya: ikkalasi).
+- `python3 data/divide.py`: yonma-yon ketgan ikki bir tomonlama yo'l orasidagi chiziqlar, `public/divide.json`.
+- `python3 data/signals.py`: ustunlar chizilgan asfaltdan tashqarida turadi.
+- `public/js/landmarks2.js`: Tashkent City, teleminora, Amir Temur maydoni, Hotel Uzbekistan, muzey, Magic City qasri, Anhor yulduzi charxpalagi, IT Park, Raqamli texnologiyalar vazirligi.
+- `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.

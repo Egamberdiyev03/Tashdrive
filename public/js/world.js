@@ -155,12 +155,20 @@ export async function buildWorld(scene, city, Q, base, step) {
     { // painted lines
       const m = new Mesher(t.ox, t.oz), paint = (x, z, c, s, len, w) => { const L = len / 2, H = w / 2, q = (i, j) => [x + c * L * i - s * H * j, 0.014, z + s * L * i + c * H * j], k = 0.78 + hash(x, z) * 0.2, u = x / 3 % 50, v = z / 3 % 50; m.quad(q(-1, 1), q(1, 1), q(1, -1), q(-1, -1), [0, 1, 0], [[u, v], [u + len / 3, v], [u + len / 3, v + .2], [u, v + .2]], [k, k, k * 0.98]); };
       let c0 = 0; for (const l of t.lanes) {
-        const kind = l.e[0], on = kind === 2 ? 1e9 : 3, off = kind === 1 ? 5 : 6; let s = 0;
+        const kind = l.e[0], on = 3, off = 6; let s = 0; // 0: between lanes going the same way, 1 and 2: between opposite directions
         for (let i = 0; i + 1 < l.length; i++) {
           const [x0, z0] = l[i], [x1, z1] = l[i + 1], d = Math.hypot(x1 - x0, z1 - z0); if (d < .05) continue; const c = (x1 - x0) / d, n = (z1 - z0) / d;
-          if (kind === 2) { for (const o of [-.16, .16]) paint((x0 + x1) / 2 - n * o, (z0 + z1) / 2 + c * o, c, n, d + .05, .13); } // double solid
+          if (kind) { for (const o of [-.17, .17]) paint((x0 + x1) / 2 - n * o, (z0 + z1) / 2 + c * o, c, n, d + .05, .15); } // double solid
           else for (let p = -(s % (on + off)); p < d; p += on + off) { const a = Math.max(0, p), b = Math.min(d, p + on); if (b - a > .1) paint(x0 + c * (a + b) / 2, z0 + n * (a + b) / 2, c, n, b - a, .13); }
           s += d;
+        }
+        if (++c0 % 10 === 0) yield;
+      }
+      for (const [kind, gap, ...l] of W.divide?.[t.key] ?? []) { // two one-way halves of a street side by side: a double line, or a striped strip when they lie apart
+        const o = kind === 2 ? [-.17, .17] : [-gap / 20, gap / 20]; let s = 2;
+        for (let i = 0; i + 3 < l.length; i += 2) {
+          const x0 = l[i] / 10, z0 = l[i + 1] / 10, dx = l[i + 2] / 10 - x0, dz = l[i + 3] / 10 - z0, d = Math.hypot(dx, dz); if (d < .05) continue; const c = dx / d, n = dz / d; for (const q of o) paint(x0 + dx / 2 - n * q, z0 + dz / 2 + c * q, c, n, d + .05, .15);
+          if (kind === 3) { for (; s < d; s += 5) { const w = gap / 20 - .15; paint(x0 + c * s, z0 + n * s, (c - n) * .7071, (n + c) * .7071, w * 2.83, .3); } s -= d; }
         }
         if (++c0 % 10 === 0) yield;
       }
@@ -345,20 +353,6 @@ export async function buildWorld(scene, city, Q, base, step) {
       for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.CircleGeometry(2, 40), cm); f.position.set(x + Math.sin(k * Math.PI / 2) * 2.77, 23.8, z + Math.cos(k * Math.PI / 2) * 2.77); f.rotation.y = k * Math.PI / 2; scene.add(f); }
       for (const [a, b, c1, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) wall(x + a * 3.5, z + b * 3.5, x + c1 * 3.5, z + d * 3.5);
     }
-    // Amir Temur monument: rider on a granite plinth
-    const M = mesher(0, 0, 'trim'), gr = [.42, .24, .2];
-    box(M, 0, 0, 0, 12, .5, 12, .3, [.75, .7, .66]); box(M, 0, .5, 0, 8, .5, 10, .3, [.7, .64, .6]); box(M, 0, 1, 0, 3.6, 5.2, 7, .3, gr); box(M, 0, 6.2, 0, 4.2, .45, 7.6, .3, gr);
-    const bz = std({ color: '#4d5a43', metalness: .85, roughness: .42 }), G = new THREE.Group(), el = (r, s, p, rot = [0, 0, 0]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), bz); m.scale.set(...s); m.position.set(...p); m.rotation.set(...rot); m.castShadow = true; G.add(m); };
-    const limb = (a, b, r0, r1) => { const A1 = new V3(...a), B1 = new V3(...b), m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, A1.distanceTo(B1), 10), bz); m.position.copy(A1).lerp(B1, .5); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), B1.clone().sub(A1).normalize()); m.castShadow = true; G.add(m); };
-    el(1, [.72, .8, 1.65], [0, 2.75, 0]); el(1, [.7, .85, .8], [0, 2.85, -1.05]); el(1, [.66, .85, .75], [0, 2.95, 1.1]);
-    limb([0, 3, 1.4], [0, 4.55, 2.35], .62, .36); el(1, [.27, .34, .72], [0, 4.55, 2.75], [.55, 0, 0]); limb([.1, 4.8, 2.35], [.14, 5.1, 2.3], .08, .02); limb([-.1, 4.8, 2.35], [-.14, 5.1, 2.3], .08, .02);
-    limb([.38, 2.4, 1.3], [.4, 1.2, 1.5], .28, .16); limb([.4, 1.2, 1.5], [.4, 0, 1.4], .16, .17); limb([-.38, 2.5, 1.4], [-.42, 1.9, 2.35], .28, .17); limb([-.42, 1.9, 2.35], [-.42, 1.05, 2.1], .16, .15);
-    limb([.4, 2.5, -1.2], [.42, 1.2, -1.6], .36, .18); limb([.42, 1.2, -1.6], [.42, 0, -1.3], .18, .18); limb([-.4, 2.5, -1.2], [-.42, 1.2, -.9], .36, .18); limb([-.42, 1.2, -.9], [-.42, 0, -.7], .18, .18);
-    limb([0, 3.1, -1.75], [0, 1.2, -2.5], .2, .3);
-    el(1, [.52, .85, .42], [0, 4.4, -.1]); el(1, [.62, .35, .45], [0, 4.95, -.1]); el(.3, [1, 1.25, 1.05], [0, 5.65, -.02]); limb([0, 5.8, 0], [0, 6.3, 0], .34, .04); limb([.55, 5, 0], [1.15, 5.3, .9], .17, .12); limb([-.55, 5, 0], [-.45, 4.1, .8], .17, .13);
-    limb([.45, 3.8, .1], [.75, 2.9, .55], .26, .2); limb([.75, 2.9, .55], [.78, 2, .3], .19, .15); limb([-.45, 3.8, .1], [-.75, 2.9, .55], .26, .2); limb([-.75, 2.9, .55], [-.78, 2, .3], .19, .15);
-    el(1, [.75, 1.25, .16], [0, 4, -.62], [.35, 0, 0]);
-    G.position.y = 6.65; G.rotation.y = Math.PI - .3; G.scale.setScalar(1.12); G.updateMatrixWorld(true); const rider = new THREE.Mesh(mergeGeometries(G.children.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld))), bz); rider.castShadow = rider.receiveShadow = true; scene.add(rider); W.dyn.push(c => { rider.visible = Math.hypot(c.x, c.z) < 900; }); post(0, 0, 5.6);
     for (const [k, m] of B) { const o = new THREE.Mesh(m.geometry(), matOf(k)); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
   }
 
@@ -463,7 +457,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   /* ---------- streaming ---------- */
   const files = new Map(), index = new Set(Object.keys(city.far)); W.stamp = 0; W.index = index;
   const dist = (ix, iy, x, z) => Math.hypot(Math.max(ix * T - x, 0, x - ix * T - T), Math.max(-iy * T - T - z, 0, z + iy * T));
-  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=41747f32`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
+  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=dcf06d8a`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
   function* full(t) { yield* groundTile(t); t.ready = 1; yield* buildingTile(t); yield* treeTile(t); yield* furniture.tile(t); }
   const fresh = (key, extra) => { const [ix, iy] = key.split('_').map(Number), t = { key, ix, iy, ox: ix * T, oz: -iy * T, ...extra, group: new THREE.Group(), items: [] }; t.group.position.set(t.ox, 0, t.oz); t.group.updateMatrix(); t.group.updateMatrixWorld(true); t.group.matrixAutoUpdate = false; scene.add(t.group); return t; };
   const wipe = t => { scene.remove(t.group); for (const e of t.items) { if (e.o.isInstancedMesh) e.o.dispose(); if (!e.o.isInstancedMesh || e.o.ownGeo) e.o.geometry.dispose(); } };

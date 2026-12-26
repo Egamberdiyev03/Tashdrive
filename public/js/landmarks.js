@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Mesher, hash } from './mesh.js';
 import { grounded } from './look.js';
+import { materials2, places2 } from './landmarks2.js';
 
 export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, wall, post }) {
   const J = await (await fetch(base + 'landmarks.json')).json(), S = J.s, list = [], V3 = THREE.Vector3;
@@ -29,6 +30,7 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   }; X.conc = X.trim.clone(); lights.push([X.pane, .22]); for (const k of ['trim', 'conc', 'tile', 'pane']) grounded(X[k]);
   // floodlights after dark: brightest low down, blue on the television tower's shaft
   for (const [k, c, h] of [['trim', '1.,.8,.52', 26], ['screen', '1.,.76,.44', 30], ['tile', '.9,.86,1.', 90], ['metal', '.55,.72,1.', 400], ['sheet', '.16,.42,1.', 900]]) { const m = X[k], old = m.onBeforeCompile, key = m.customProgramCacheKey(), g = Object.hasOwn(m, 'onBeforeCompile'); m.onBeforeCompile = (s, r) => { if (g) old.call(m, s, r); s.uniforms.uNt = night; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFY;').replace('#include <project_vertex>', '#include <project_vertex>\nvFY=(modelMatrix*vec4(transformed,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNt;varying float vFY;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(${c})*uNt*.27*exp(-max(vFY,0.)/${h}.);`); }; m.customProgramCacheKey = () => (g ? key : '') + 'flood' + k; }
+  Object.assign(X, materials2({ std, cv, tex, night, lights }));
   const warm = new THREE.Group(); warm.visible = false; for (const k in X) { const m = new Mesher(); m.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); warm.add(new THREE.Mesh(m.geometry(), X[k])); } scene.add(warm); W.warm = warm; // compiled while loading, so no stutter when the first landmark appears
   const mat = k => X[k] ?? F[k] ?? F.trim, signs = new Map();
   const signM = (text, bg = '#0b4ea2', fg = '#fff', glow = .9) => { // lettering that lights up after dark
@@ -40,6 +42,7 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   /* ---------- building kit: one per landmark ---------- */
   class Kit {
     constructor(x, z) { this.dim = false; this.x = x; this.z = z; this.B = new Map(); this.o = []; }
+    matOf(k) { return mat(k); }
     m(k) { if (this.dim && k === 'trim') k = 'conc'; let q = this.B.get(k); if (!q) this.B.set(k, q = new Mesher(this.x, this.z)); return q; }
     // walls along an outline; uv 'm' in metres, otherwise window modules of bw x fh
     strip(r, y0, y1, k, col, bw, fh) {
@@ -87,39 +90,12 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   const fins = (k, r, y0, y1, step, col = WHITE, d = .5, w = .35) => k.sides(r, (f, l) => { const n = Math.max(1, Math.round(l / step)); for (let i = 0; i <= n; i++) f.box(-l / 2 + l * i / n, y0, d / 2, w, y1 - y0, d, col, 'metal', true); }, 1);
   const rows = (r, y, h, d) => [shrink(r, -d), y, y + h];
 
-  /* ---------- the television tower, 375 m ---------- */
-  {
-    const r = ring(S.tv.r), [x, z] = [432.6, -3834.6], leg = [[[421.2, -3792.6], [430.8, -3826.9]], [[472.3, -3853.4], [440.7, -3837]], [[392.6, -3853.4], [425.8, -3840.5]]];
-    add(x, z, 60, GIANT, k => {
-      k.slab(shrink(r, -3), 0, .8, GRAN); k.slab(r, .8, 4.6, WHITE); k.strip(shrink(r, -.3), 1.4, 3.6, 'pane', [.18, .27, .33]); k.slab(shrink(r, 14), 4.6, 8.4, [.9, .9, .88]);
-      k.lathe(x, z, [[7.4, 4], [6.6, 30], [6.2, 88], [6.2, 95]], 24, 'sheet', [.9, .92, .94], 48);
-      for (const [a, b] of leg) { // three leaning lattice struts that grow towards the top
-        const A = [a[0], .5, a[1]], B = [b[0], 94, b[1]], P = t => A.map((v, i) => v + (B[i] - v) * t), dx = b[1] - a[1], dz = -(b[0] - a[0]), n = Math.hypot(dx, dz), sx = dx / n, sz = dz / n, H = t => .8 + 3.1 * t;
-        const e = (t, i) => { const p = P(t), h = H(t), out = [(b[0] - a[0]) / n, (b[1] - a[1]) / n], q = [[-1, -.5], [1, -.5], [0, 1]][i]; return [p[0] + sx * h * q[0] - out[0] * h * q[1] * .8, p[1] + h * q[1] * .3, p[2] + sz * h * q[0] - out[1] * h * q[1] * .8]; };
-        for (let i = 0; i < 3; i++) k.tube(e(0, i), e(1, i), .55, .85, 6, 'metal', STEEL); const N = 15; for (let j = 0; j < N; j++) for (let i = 0; i < 3; i++) { k.tube(e(j / N, i), e((j + 1) / N, (i + 1) % 3), .2, .22, 4, 'metal', STEEL); k.tube(e((j + 1) / N, i), e((j + 1) / N, (i + 1) % 3), .2, .22, 4, 'metal', STEEL); }
-        k.at(a[0], a[1], 0).box(0, 0, 0, 5, 2, 5, GRAN);
-      }
-      k.lathe(x, z, [[6.2, 90], [9, 94], [12.6, 97], [12.6, 98.6]], 48, 'metal', WHITE); k.lathe(x, z, [[12.2, 98.6], [12.2, 102.4]], 48, 'pane', [.12, .2, .28]); k.lathe(x, z, [[13, 102.4], [13, 104]], 48, 'metal', [.72, .16, .14]); k.lathe(x, z, [[12.4, 104], [12.4, 107.4]], 48, 'pane', [.12, .2, .28]); k.lathe(x, z, [[13, 107.4], [13, 109], [11, 110.4]], 48, 'metal', [.12, .33, .62]); k.lathe(x, z, [[11, 110.4], [10.4, 113.6], [6, 115.4]], 48, 'metal', WHITE);
-      k.lathe(x, z, [[6, 115], [5.6, 160], [5.2, 199]], 18, 'sheet', [.9, .92, .94], 36); for (let y = 128; y < 198; y += 12) k.lathe(x, z, [[6.2, y], [6.2, y + .7]], 24, 'metal', STEEL);
-      k.lathe(x, z, [[5.2, 198], [10, 201], [10.2, 204]], 36, 'metal', WHITE); k.lathe(x, z, [[9.4, 204], [9.4, 207]], 36, 'pane', [.12, .2, .28]); k.lathe(x, z, [[11.3, 207], [11.3, 209], [10, 209.2], [10, 212], [11.3, 212.2], [11.3, 214], [10, 214.2], [10, 217], [10.8, 218], [6, 221], [3, 224]], 36, 'metal', WHITE);
-      let y = 224; const steps = [[2.1, 241], [1.6, 260], [1.15, 282], [.85, 305], [.55, 335], [.28, 375]]; steps.forEach(([q, to]) => { while (y < to - .1) { const n = Math.min(to, y + 9.4); k.lathe(x, z, [[q, y], [q, n]], 10, 'metal', Math.round(y / 9.4) & 1 ? [.8, .15, .1] : WHITE, 8); y = n; } });
-    }, [r]);
-  }
-
   /* ---------- towers ---------- */
   const tower = (r, H, { tint = [1, 1, 1], fin = 4.4, finC = WHITE, belt = 0, base = 0, crown = 3, bc = WHITE } = {}) => k => {
     if (base) { const b = shrink(r, -3.5); k.slab(b, base - 1, base, bc); for (const p of r) k.lathe(p[0], p[1], [[.5, 0], [.5, base]], 10, 'metal', bc); }
     glassy(k, r, 0, H, tint); if (fin) fins(k, r, base, H + crown, fin, finC); k.cap(r, H, 'flat', [1, 1, 1]); k.strip(shrink(r, .5), H, H + crown, 'pane', [.3, .4, .46]);
     if (belt) for (let y = base + belt; y < H; y += belt) k.slab(shrink(r, -.3), y, y + .9, bc, 'metal'); k.slab(shrink(r, -.35), H + crown, H + crown + .7, bc, 'metal');
   };
-  { // Nest One: four slim shafts climbing in steps to 266.5 m
-    const all = ring(S.nest.r), P = S.nest.p.map(([h, m, r]) => [h, m, ring(r)]); let [cx, cz] = mid(P.find(p => p[0] > 260)[2]);
-    add(cx, cz, 60, GIANT, k => {
-      for (const [h, , r] of P) if (h > 230) { glassy(k, r, 0, h, [.84, .95, 1.06], 3, 3.7); fins(k, r, 14, h + 4, 3.4, [.88, .9, .92], .55, .4); k.cap(r, h, 'flat', [1, 1, 1]); k.strip(shrink(r, .4), h, h + 3, 'pane', [.32, .42, .5]); for (let y = 62; y < h; y += 50) k.slab(shrink(r, -.2), y, y + 3.2, [.3, .34, .38], 'metal'); k.slab(shrink(r, -.5), h + 3, h + 3.8, WHITE, 'metal'); }
-      for (const [h, , r] of P) if (h <= 230) { if (h > 40) tower(r, h, { tint: [.95, 1, 1.04], fin: 5, base: 0, belt: 14.4 })(k); else { glassy(k, r, 0, h, [.9, .95, 1], 3.4, 3.4); k.slab(shrink(r, -.6), h - .5, h + .5, WHITE); } }
-      const f = k.at(cx + 2, -69, 0); f.sign('NEST ONE', 0, 15.5, 1.4, 3.4, null, '#ffffff');
-    }, [all]);
-  }
   for (const [n, H, o, t] of [['aloqa', 140, { tint: [.86, 1, 1.05], fin: 3.6, base: 9, belt: 21.6 }, 'ALOQABANK'], ['asaka', 136, { tint: [1.05, 1, .92], fin: 3, finC: [.72, .62, .46], base: 9, bc: [.8, .74, .62] }, 'ASAKABANK'], ['bomi', 144, { tint: [.8, .92, 1.08], fin: 6, base: 8, belt: 14.4 }, 'BOMI'], ['sqb', 161, { tint: [.92, 1.02, 1.02], fin: 2.4, base: 10, belt: 0 }, 'SQB']]) { const r = ring(S[n].r), [x, z] = mid(r), b = tower(r, H, o); add(x, z, 40, GIANT, k => { b(k); let best = 0, F0; k.sides(r, (f, l) => { if (l > best) { best = l; F0 = f; } }); F0.sign(t, 0, H - 5, .75, 3.6, null, '#ffffff'); }, [r]); }
   { // National Bank of Uzbekistan, 108 m
     const lot = ring(S.nbu.r), r = ring(S.nbu.p[0][2]), [x, z] = mid(r); add(x, z, 40, GIANT, k => {
@@ -132,15 +108,7 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   }
   { const r = ring(S.nesto.r), [x, z] = mid(r); add(x, z, 40, FAR, k => { glassy(k, r, 0, 17, [.92, 1, 1.05]); fins(k, r, 0, 18, 4.5); k.slab(shrink(r, -1), 17, 18, WHITE); }, [r]); }
 
-  /* ---------- Tashkent City: congress hall, mall, planetarium ---------- */
-  {
-    const r = ring(S.cong.r), h = ring(S.cong.p[0][2]), [x, z] = mid(r); add(x, z, 90, FAR, k => {
-      const g = shrink(r, 5); k.slab(shrink(r, -2), 0, .7, GRAN); k.strip(g, .7, 11, 'pane', [.17, .25, .3]); k.sides(g, (f, l) => { const n = Math.max(1, Math.round(l / 6)); for (let i = 0; i <= n; i++) f.box(-l / 2 + l * i / n, .7, .25, .3, 10.3, .5, GOLD, 'metal', true); for (const y of [4, 7.6]) f.box(0, y, .1, l, .14, .12, STEEL, 'metal'); }, 2);
-      k.slab(shrink(r, -1.5), 11, 12.6, WHITE); k.sides(shrink(r, -.5), (f, l) => { const n = Math.max(1, Math.round(l / 12)); for (let i = 0; i <= n; i++) { const p = f.w(-l / 2 + l * i / n, 0, -1.2); k.lathe(p[0], p[2], [[.42, .7], [.42, 9], [1.4, 11]], 12, 'trim', WHITE, 6); } }, 8);
-      k.strip(shrink(h, 1.5), 12.6, 19, 'trim', [.5, .4, .28]); k.sides(h, (f, l) => f.quad([-l / 2, 12.6, 0], [l / 2, 12.6, 0], [l / 2, 19, 0], [-l / 2, 19, 0], [0, 0, 1], [[0, 0], [Math.round(l / 3.2), 0], [Math.round(l / 3.2), 2], [0, 2]], 'screen', [.95, .8, .5])); k.slab(shrink(h, -2), 19, 20.2, WHITE);
-      let F0, b = 0; k.sides(r, (f, l) => { if (l > b && Math.cos(f.yaw) > .7) { b = l; F0 = f; } }); F0?.sign('TASHKENT CITY CONGRESS HALL', 0, 14, 2.5, 2.4, null, '#ffffff');
-    }, [r]);
-  }
+  /* ---------- Tashkent City: mall, planetarium ---------- */
   {
     const r = ring(S.mall.r), [x, z] = mid(r); add(x, z, 150, FAR, k => {
       k.strip(shrink(r, 2), 0, 25, 'pane', [.2, .3, .36]); k.sides(shrink(r, 2), (f, l) => { const n = Math.max(1, Math.round(l / 5)); for (let i = 0; i <= n; i++) f.box(-l / 2 + l * i / n, 0, .1, .16, 25, .24, STEEL, 'metal', true); }, 3);
@@ -173,13 +141,6 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
 
   /* ---------- Magic City ---------- */
   {
-    const c = ring(S.mcastle.r), [x, z] = [-3027, 886]; add(x, z, 40, FAR, k => {
-      const W1 = [.96, .93, .87], ROOF = [.16, .3, .6]; k.slab(c, 0, 11, W1); k.sides(c, (f, l) => { const n = Math.max(1, Math.round(l / 4.2)); f.arches(-l / 2 + .4, l / 2 - .4, 1, 9.4, n, { v: .35, depth: .32, pier: .5, top: .3, col: W1 }); const m = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i < m; i++) f.box(-l / 2 + l * (i + .5) / m, 11, 0, .9, 1.1, .6, W1); }, 3);
-      const spire = (a, b, r, h, cone, col = ROOF) => { k.lathe(a, b, [[r, 0], [r, h - 2], [r * 1.18, h - 1.2], [r * 1.18, h]], 18, 'trim', W1, 12); k.lathe(a, b, [[r * 1.35, h - .3], [r * .7, h + cone * .42], [.05, h + cone]], 18, 'tile', col, 12); k.lathe(a, b, [[.09, h + cone - .3], [.05, h + cone + 2.6]], 6, 'metal', GOLD); k.at(a, b, 0).box(.75, h + cone + 1.4, 0, 1.4, .8, .05, [.85, .2, .3], 'tile'); for (let i = 0; i < 6; i++) { const q = i / 6 * 6.283; k.at(a + Math.cos(q) * r, b + Math.sin(q) * r, Math.atan2(Math.cos(q), Math.sin(q))).box(0, h - 5.4, 0, r * .3, 2.1, .16, [.2, .26, .34], 'pane'); } };
-      c.forEach((p, i) => { if (i % 2 === 0) spire(p[0], p[1], 2, 15 + hash(p[0], p[1]) * 5, 8); }); spire(x, z, 4.6, 33, 17); spire(x - 7, z + 8, 3, 26, 13, [.42, .2, .5]); spire(x + 7, z + 7, 3, 25, 13); spire(x + 6, z - 9, 2.6, 23, 11, [.42, .2, .5]); spire(x - 5, z - 10, 2.6, 21, 11);
-      k.slab(shrink(c, 5), 11, 18, W1); k.slab(shrink(c, 4.4), 18, 19, W1); k.lathe(x, z, [[9.5, 19], [5, 26]], 4, 'tile', ROOF, 8);
-      let b = 0, F0; k.sides(c, (f, l) => { if (l > b) { b = l; F0 = f; } }); F0.sign('MAGIC CITY', 0, 13.8, .8, 2.6, null, '#ffd23e');
-    }, [c]);
     const PAL = [[.82, .52, .36], [.42, .6, .74], [.88, .72, .36], [.52, .68, .46], [.78, .42, .42], [.84, .8, .72]], RF = [[.42, .22, .18], [.24, .3, .36], [.36, .3, .28], [.2, .34, .36]];
     const street = [ring(S.mpark.r), ring(S.maqua.r), ...S.mshops.map(ring)];
     street.forEach((r, j) => { const [a, b] = mid(r), aq = j === 1, R = Math.max(...r.map(p => Math.hypot(p[0] - a, p[1] - b))); add(a, b, R, FAR * .7, k => { // rows of narrow storybook fronts, each with its own colour, height and gable
@@ -326,10 +287,6 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
     k.lathe(p[0], p[2], [[1.6, 45.6], [.5, 49]], 10, 'metal', GOLD); k.lathe(p[0], p[2], [[.1, 48.6], [1.5, 49.6], [1.5, 50.6], [.1, 51.6]], 14, 'metal', GOLD); for (let i = 0; i < 3; i++) { const a = i / 3 * 6.2832; k.tube([p[0], 49.6, p[2]], [p[0] + Math.cos(a) * 3, 53, p[2] + Math.sin(a) * 3], .3, .1, 5, 'metal', GOLD); }
     f.sign('ANJUMANLAR SAROYI', 0, 25.6, 44, 2.4, null, '#8a6a2c');
   }, { r: 80 });
-  place('timur', -1.51, 1600, (k, f, q, x, z) => { // Amir Temur museum: round hall, slender columns, fluted blue dome
-    k.lathe(x, z, [[37, 0], [37, 1.4]], 48, 'trim', GREY); k.cap(Array.from({ length: 48 }, (_, i) => [x + Math.cos(i / 48 * 6.2832) * 37, z + Math.sin(i / 48 * 6.2832) * 37]), 1.4, 'trim', GREY); k.lathe(x, z, [[27, 1.4], [27, 14]], 48, 'trim', MARBLE); const n = 20; for (let i = 0; i < n; i++) { const a = (i + .5) / n * 6.2832, g = k.at(x + Math.cos(a) * 28, z + Math.sin(a) * 28, Math.PI / 2 - a), w = 2 * 28 * Math.tan(Math.PI / n); g.arches(-w / 2, w / 2, 1.4, 13, 1, { depth: .8, col: MARBLE, back: 'pane', bc: [.18, .3, .4] }); const p = [x + Math.cos(a + Math.PI / n) * 34.4, z + Math.sin(a + Math.PI / n) * 34.4]; k.lathe(p[0], p[1], [[.8, 1.4], [.8, 2.2], [.42, 2.6], [.36, 12.4], [.9, 14]], 10, 'trim', MARBLE); }
-    k.lathe(x, z, [[36, 14], [36.6, 15], [36.6, 16.4]], 48, 'trim', MARBLE); k.lathe(x, z, [[36.4, 14.3], [36.8, 15.6]], 48, 'tile', BLUE); k.cap(Array.from({ length: 48 }, (_, i) => [x + Math.cos(i / 48 * 6.2832) * 36.6, z + Math.sin(i / 48 * 6.2832) * 36.6]), 16.4, 'trim', [.8, .79, .77]); cupola(k, x, z, 16.4, 16.5, 13.5, { drum: 5, n: 48, ribs: 56, bulb: .14 }); f.sign('TEMURIYLAR TARIXI MUZEYI', 0, 15.1, 37, 1, null, '#fff');
-  }, { r: 45 });
   // stadium bowls: an elliptical shell with a cantilevered roof ring, seats in rows and the pitch
   const bowl = (key, a, A, B, H, { shell = WHITE, roof = STEEL, seat = [.12, .36, .66], mast = 0, track = [.2, .4, .16], name, lift = 5 } = {}) => place(key, a, GIANT, (k, f, q, x, z) => {
     const n = 72, P = (t, s, y) => f.w(Math.cos(t) * A * s, y, Math.sin(t) * B * s), hoop = (s0, y0, s1, y1, mt, col, flip) => { for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, c = typeof col === 'function' ? col(i) : col, p = [P(t0, s0, y0), P(t1, s0, y0), P(t1, s1, y1), P(t0, s1, y1)], u = new V3(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]), v = new V3(p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]), nn = u.cross(v).normalize(); if (flip) { p.reverse(); nn.negate(); } k.m(mt).quad(...p, [nn.x, nn.y, nn.z], [[0, 0], [2, 0], [2, 2], [0, 2]], c); } };
@@ -344,6 +301,8 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
     let y = 9; for (const [d, h] of [[-1.5, 4], [-3, 4.4], [-1.2, 4.4], [1.6, 4], [6, 3]]) { k.slab(shrink(q, d), y, y + h - .5, MARBLE, 'metal'); k.strip(shrink(q, d + .5), y + h - .5, y + h, 'pane', [.2, .6, .95]); y += h; } k.cap(shrink(q, 9), y, 'metal', [.86, .87, .88]); k.strip(shrink(q, 9), y - .5, y, 'metal', MARBLE); f.box(0, 11, 64, 48, 6.4, 1.2, [.1, .3, .52], 'pane'); f.sign('HUMO ARENA', 0, 14.2, 64.8, 4.6, null, '#ffffff');
   }, { r: 100 });
 
+  places2({ add, Kit, ring, mid, shrink, S, W, Q, F, cv, tex, std, lights, night, post, take, glassy, fins, base, GIANT, FAR });
+
   /* ---------- show, hide, forget ---------- */
   // building the shapes and handing them to the graphics card take a frame each, so neither can be felt while driving
   const show = (l, now) => { if (!l.k) { l.k = new Kit(l.x, l.z); l.build(l.k); if (!now) return; } l.g = l.k.done(); l.k = null; scene.add(l.g); }, hide = l => { scene.remove(l.g); l.g.traverse(o => o.geometry?.dispose()); l.g = null; };
@@ -352,6 +311,6 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
     make(l) { const k = new Kit(l.x, l.z); l.build(k); return k.done(); }, list, hides: (x, z) => list.some(l => l.cut.some(({ q, b }) => x > b[0] - 1 && x < b[2] + 1 && z > b[1] - 1 && z < b[3] + 1 && inside(q, x, z))),
     clear(x, z) { return !taken.has(Math.floor(x / 4) * 20011 + Math.floor(z / 4)) && !this.hides(x, z); },
     covers(r) { let sx = 0, sz = 0; for (const p of r) { sx += p[0]; sz += p[1]; } return this.hides(sx / r.length, sz / r.length) || mid(r).every(isFinite) && this.hides(...mid(r)); },
-    update(x, z, all) { let done = 0; for (const l of list) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (!l.g && d < l.reach && (all || !done)) { show(l, all); done++; } else if (l.g && d > l.reach + 150) hide(l); if (l.g) { const c = d < shR; if (c !== l.c) { l.c = c; l.g.children.forEach(o => { o.castShadow = c && !o.material.transparent; }); } } } return done; },
+    update(x, z, all) { let done = 0; for (const l of list) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (!l.g && d < l.reach && (all || !done)) { show(l, all); done++; } else if (l.g && d > l.reach + 150) hide(l); if (l.g) { const c = d < shR; if (c !== l.c) { l.c = c; l.g.traverse(o => { if (o.isMesh) o.castShadow = c && !o.material.transparent; }); } } } return done; },
   };
 }

@@ -5,12 +5,19 @@ import { clean } from './crash.js';
 import { Buses, BUSJ, lamp } from './transit.js';
 
 const CARS = 44, BUS = 6, ALL = CARS + BUS, GUESTS = 8, BOTS = 6; // the same number of cars on every device, so that index i is the same car for friends
+const PM = new THREE.Matrix4();
+function pool() { // two soft cones on the ground, brightest a few metres ahead
+  const c = document.createElement('canvas'), w = c.width = 64, h = c.height = 128, g = c.getContext('2d'), d = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const f = y / h, u = (x / w - .5) * 2, wide = .3 + .62 * Math.sqrt(f), a = Math.exp(-(((Math.abs(u) - .2 * (1 - f)) / wide) ** 2) * 2.6) * Math.min(1, f * 7) * Math.max(0, 1 - f) ** 1.5 * Math.min(1, (1 - Math.abs(u)) * 5), v = 165 * a; d.data.set([v, v, v, 255], (y * w + x) * 4); }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export class Traffic {
   constructor(scene, world, n, fleet, glow) {
     this.w = world; this.n = n; this.cars = []; this.friends = []; this.bots = []; this.first = ALL + GUESTS; this.thin = 0; this.also = []; this.lead = null; this.F = fleet;
     // lamp glare at night: two white dots in front, two red behind
     const g = new THREE.BufferGeometry(); this.gp = new Float32Array((ALL + GUESTS + BOTS) * 12); this.gc = new Float32Array((ALL + GUESTS + BOTS) * 12); g.setAttribute('position', new THREE.BufferAttribute(this.gp, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.gc, 3));
     this.gl = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, size: 1.15, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.gl.frustumCulled = false; scene.add(this.gl);
+    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pool(), color: '#ffe6bd', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), 60); this.pools.frustumCulled = false; this.pools.renderOrder = 2; this.pools.count = 0; scene.add(this.pools); // light of other cars' headlamps on the road
     this.E = new Map(); this.out = new Map(); this.main = []; this.px = 1e9;
     for (let i = 0; i < CARS; i++) { const id = pick((i * .381966 + .1) % 1), J = fleet.m[id].J; this.cars.push({ i, id, c: colour(id, (i * .618) % 1), J, mass: MASS[id], hw: J.W - .02, hl: (J.F - J.B) / 2, x: 0, y: 0, z: 1e5, yaw: 0, v: 0, vx: 0, vz: 0, stun: 0, on: false, wait: 0, rot: 0, st: 0 }); }
     for (let i = CARS; i < ALL; i++) this.cars.push({ i, id: 'bus', bus: 1, c: [1, 1, 1], J: BUSJ, mass: 11500, I: 160000, hw: BUSJ.W, hl: BUSJ.F, x: 0, y: 0, z: 1e5, yaw: 0, v: 0, vx: 0, vz: 0, stun: 0, on: false, wait: 0, rot: 0, st: 0 });
@@ -106,6 +113,7 @@ export class Traffic {
       if (c.s + ahead < c.e.L || !c.nx) { if (!c.nx) want = Math.min(want, Math.max(0, (c.e.L - c.s - 4) * .5)); t = this.at(c.e, Math.min(c.s + ahead, c.e.L), this.lane(c.e, c.r)); }
       else t = this.at(c.nx, Math.min(c.nx.L, c.s + ahead - c.e.L), this.lane(c.nx, c.r));
       if (!c.nx && c.s > c.e.L - 6 && c.v < 1) c.wait += dt * 4;
+      if (c.nx && !c.bus && c.s > c.e.L - 32) { if (c.sg === undefined) { const L = c.e.L, a = this.at(c.e, L - .5, 0), b = this.at(c.nx, Math.min(12, c.nx.L * .5), 0), q = Math.atan2(b[2], b[3]) - Math.atan2(a[2], a[3]), k = Math.atan2(Math.sin(q), Math.cos(q)); c.sg = k > .45 ? 1 : k < -.45 ? 2 : 0; c.sgt = 0; } } else if (c.sg !== undefined && c.s > 9) c.sg = undefined; // signal before a turn and until it is done
       if (c.s >= c.e.L && c.nx) { c.s -= c.e.L; c.e = c.nx; c.nx = null; }
       const ty = Math.atan2(t[0] - c.x, t[1] - c.z), dy = Math.atan2(Math.sin(ty - c.yaw), Math.cos(ty - c.yaw)); want = Math.min(want, 13.5 / (1 + Math.abs(dy) * 3.2) + 1.2);
       c.v += Math.max(-7 * dt, Math.min(2.4 * dt, want - c.v)); if (c.v < .05 && want < .05) c.v = 0; c.br = want < c.v - .6 || c.v < .3; c.wait = c.v < .3 ? c.wait + dt : 0;
@@ -113,13 +121,15 @@ export class Traffic {
       c.rot += c.v * dt / c.J.r; c.st += (Math.max(-.5, Math.min(.5, k * c.J.wb)) - c.st) * Math.min(1, dt * 8);
     }
   }
-  draw() {
+  pool(c, s, k, high) { const o = this.pools; if (o.count >= 60) return; const l = high ? 34 : 15, w = high ? 9 : 6.5, m = c.J.F + l / 2 - .4; PM.set(k * w, 0, s * l, c.x + s * m, 0, 1, 0, (c.friend ? c.y : 0) + .04, -s * w, 0, k * l, c.z + k * m, 0, 0, 0, 1); o.setMatrixAt(o.count++, PM); }
+  draw(T = 0) {
     const on = this.w.night.value > .2, p = this.gp, q = this.gc, C = this.F.cam; this.gl.visible = on; q.fill(0);
-    this.buses.begin(); const R = this.F.reach; for (const c of [...this.cars, ...this.friends, ...this.bots]) {
-      if (!c.on) continue; if (c.bus) this.buses.add(c, C); if (c.friend) { c.i = ALL + c.slot; this.F.reach = Math.max(R, 420); } if (this.F.m[c.id]) this.F.add(c.id, c.x, c.friend ? c.y : 0, c.z, c.yaw, c.c, c.br ? 1 : 0, c.rot, c.st, c.dent, c.pose); this.F.reach = R; if (!on || c.tum || c.friend && !c.lights) continue;
-      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), J = c.J, dx = C.x - c.x, dz = C.z - c.z, D = Math.hypot(dx, dz) || 1, f = (dx * s + dz * k) / D, near = Math.max(0, Math.min(1, (D - 5) / 14));
-      for (let i = 0; i < 4; i++) { const w = (i % 2 ? 1 : -1) * J.W * .7, l = i < 2 ? J.F + .05 : J.B - .05, o = (c.i * 4 + i) * 3, a = i < 2 ? Math.max(0, f) ** 2 * .6 * near : Math.max(0, -f) * (c.br ? .5 : .2) * near; p[o] = c.x + k * w + s * l; p[o + 1] = i < 2 ? .7 : .88; p[o + 2] = c.z - s * w + k * l; q[o] = a; q[o + 1] = a * (i < 2 ? .9 : .06); q[o + 2] = a * (i < 2 ? .74 : .04); }
+    this.sig?.begin(); this.pools.count = 0; this.buses.begin(); const R = this.F.reach; for (const c of [...this.cars, ...this.friends, ...this.bots]) {
+      if (!c.on) continue; if (c.bus) this.buses.add(c, C); if (c.friend) { c.i = ALL + c.slot; this.F.reach = Math.max(R, 420); } const sg = c.friend ? c.sig : c.sg, lit = sg && (T + (c.i ?? 0) * .17) % .72 < .38 ? sg : 0; if (lit && !c.tum && Math.hypot(c.x - C.x, c.z - C.z) < 260) this.sig?.add(c.x, c.friend ? c.y : 0, c.z, c.yaw, c.J.W, c.J.F, c.J.B, lit);
+      if (this.F.m[c.id]) this.F.add(c.id, c.x, c.friend ? c.y : 0, c.z, c.yaw, c.c, (c.br ? 1 : 0) + lit * 4, c.rot, c.st, c.dent, c.pose); this.F.reach = R; if (!on || c.tum || c.friend && !c.lights) continue;
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), J = c.J, dx = C.x - c.x, dz = C.z - c.z, D = Math.hypot(dx, dz) || 1, f = (dx * s + dz * k) / D, near = Math.max(0, Math.min(1, (D - 5) / 14)) * (c.high ? 2.2 : 1); if (D < 120 && !c.bus) this.pool(c, s, k, c.high);
+      for (let i = 0; i < 4; i++) { const w = (i % 2 ? 1 : -1) * J.W * .64, l = i < 2 ? J.F - .06 : J.B - .05, o = (c.i * 4 + i) * 3, a = i < 2 ? Math.max(0, f) ** 2 * .6 * near : Math.max(0, -f) * (c.br ? .5 : .2) * near; p[o] = c.x + k * w + s * l; p[o + 1] = i < 2 ? .7 : .88; p[o + 2] = c.z - s * w + k * l; q[o] = a; q[o + 1] = a * (i < 2 ? .9 : .06); q[o + 2] = a * (i < 2 ? .74 : .04); }
     }
-    this.buses.end(); if (on) this.gl.geometry.attributes.position.needsUpdate = this.gl.geometry.attributes.color.needsUpdate = true;
+    this.pools.visible = this.pools.count > 0; this.pools.instanceMatrix.needsUpdate = true; this.buses.end(); if (on) this.gl.geometry.attributes.position.needsUpdate = this.gl.geometry.attributes.color.needsUpdate = true;
   }
 }

@@ -3,7 +3,7 @@ export class Input {
   constructor(root, on) {
     this.k = {}; this.out = { steer: 0, gas: 0, brake: 0, hand: false, direct: false };
     this.t = { gas: 0, brake: 0, hand: false, wheel: 0, held: false };
-    const map = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'h', ShiftLeft: 'run', ShiftRight: 'run' }, act = { KeyC: 'camera', KeyR: 'reset', KeyL: 'lights', KeyH: 'horn', KeyM: 'map', KeyO: 'mute', KeyT: 'time', KeyF: 'mate', KeyE: 'walk' }, typing = e => /^(INPUT|TEXTAREA)$/.test(e.target?.tagName);
+    const map = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'h', ShiftLeft: 'run', ShiftRight: 'run' }, act = { KeyC: 'camera', KeyR: 'reset', KeyL: 'lights', KeyG: 'high', KeyQ: 'left', KeyX: 'right', KeyZ: 'hazard', KeyH: 'horn', KeyM: 'map', KeyO: 'mute', KeyT: 'time', KeyF: 'mate', KeyE: 'walk' }, typing = e => /^(INPUT|TEXTAREA)$/.test(e.target?.tagName);
     addEventListener('keydown', e => { if (typing(e)) return; const a = map[e.code]; if (a) { this.k[a] = 1; e.preventDefault(); } else if (act[e.code] && !e.repeat && !e.ctrlKey && !e.metaKey) on(act[e.code]); });
     addEventListener('keyup', e => { const a = map[e.code]; if (a) this.k[a] = 0; if (e.code === 'KeyH') on('hornOff'); });
     addEventListener('blur', () => { this.k = {}; this.t.gas = this.t.brake = 0; this.t.hand = false; });

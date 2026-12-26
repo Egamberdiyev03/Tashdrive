@@ -2,20 +2,20 @@
 import * as THREE from 'three';
 export function carMaterial(t, inst, box) { // t: col, orm (R paint mask, G rough, B metal), nor, aux (R front lamps, G tail lamps, B wheel-arch cut-out)
   const m = new THREE.MeshPhysicalMaterial({ map: t.col, normalMap: t.nor, roughnessMap: t.orm, metalnessMap: t.orm, clearcoatMap: t.orm, roughness: 1, metalness: 1, clearcoat: .8, clearcoatRoughness: .26 });
-  const lamp = m.userData.lamp = { value: new THREE.Vector2() }; // x front, y tail
-  m.onBeforeCompile = s => { // instance attribute brake: -1 lamps off, 0 rolling, 1 braking
-    s.uniforms.uAux = { value: t.aux }; s.uniforms.uLamp = lamp;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${inst ? 'attribute float brake;attribute vec4 dent;uniform vec4 uBox;varying float vBr;float wb(vec3 p){return .5+.5*sin(p.x*9.1+1.7*sin(p.y*7.3+p.z*3.1))*cos(p.z*8.3+1.3*sin(p.x*5.9));}' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${inst ? 'vBr=brake;transformed+=dq;' : ''}`);
+  const lamp = m.userData.lamp = { value: new THREE.Vector2() }, sig = m.userData.sig = { value: new THREE.Vector2() }; // x front, y tail; sig: left and right turn signal lit
+  m.onBeforeCompile = s => { // instance attribute brake: -1 lamps off, 0 rolling, 1 braking, +4 left signal lit, +8 right signal lit
+    s.uniforms.uAux = { value: t.aux }; s.uniforms.uLamp = lamp; if (!inst) s.uniforms.uSig = sig;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${inst ? 'attribute float brake;attribute vec4 dent;uniform vec4 uBox;varying float vBr;float wb(vec3 p){return .5+.5*sin(p.x*9.1+1.7*sin(p.y*7.3+p.z*3.1))*cos(p.z*8.3+1.3*sin(p.x*5.9));}' : ''}varying float vSx;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvSx=position.x;${inst ? 'vBr=brake;transformed+=dq;' : ''}`);
     if (inst) { s.uniforms.uBox = box; s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       vec3 dq=vec3(0.);if(dent.x+dent.y+dent.z+dent.w>.01){vec3 p=position;float u=wb(p),g=wb(p.zxy*1.7+3.),up=smoothstep(.1,.5,p.y);
       float a=dent.x*smoothstep(uBox.x-1.25,uBox.x,p.z),b=dent.y*(1.-smoothstep(uBox.y,uBox.y+1.15,p.z)),c=dent.z*smoothstep(uBox.z-.5,uBox.z,p.x)*(1.-smoothstep(.3,1.7,abs(p.z))),d=dent.w*smoothstep(uBox.z-.5,uBox.z,-p.x)*(1.-smoothstep(.3,1.7,abs(p.z)));
       dq.z=(-a*(.38+.3*u)+b*(.34+.3*u));dq.x=(-c+d)*(.2+.2*u);dq.y=(a+b)*(u-.45)*.3*up+(c+d)*(g-.5)*.16;dq.x+=(a+b)*(g-.5)*.22;float k=clamp(a+b+c+d,0.,1.);objectNormal=normalize(objectNormal+k*vec3(g-.5,u-.5,wb(p.yzx*2.+7.)-.5)*1.5);}`); }
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uAux;uniform vec2 uLamp;${inst ? 'varying float vBr;' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uAux;uniform vec2 uLamp;varying float vSx;${inst ? 'varying float vBr;' : 'uniform vec2 uSig;'}`)
       .replace('#include <map_fragment>', `vec4 tx=texture2D(map,vMapUv);vec3 ax=texture2D(uAux,vMapUv).rgb;if(ax.b>.5)discard;
         float pm=texture2D(roughnessMap,vMapUv).r;vec3 pc=diffuseColor.rgb;`)
       .replace('#include <color_fragment>', `${inst ? 'pc*=vColor.rgb;' : ''}diffuseColor.rgb=tx.rgb+pc*pm;`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor=max(max(roughnessFactor,.17),max(.46*metalnessFactor,.4*pm));') // satin rather than mirror: lamps and sun leave a soft sheen, not a dazzling spot
-      .replace('#include <emissivemap_fragment>', inst ? 'if(vBr>-.5)totalEmissiveRadiance+=ax.r*vec3(1.,.96,.88)*uLamp.x+ax.g*vec3(1.,.05,.03)*(uLamp.y+vBr*5.);' : 'totalEmissiveRadiance+=ax.r*vec3(1.,.96,.88)*uLamp.x+ax.g*vec3(1.,.05,.03)*uLamp.y;');
+      .replace('#include <emissivemap_fragment>', `float sg=${inst ? 'floor((vBr+1.5)/4.)' : 'uSig.x+2.*uSig.y'};float br=${inst ? 'vBr-sg*4.' : '0.'};float am=smoothstep(.42,.5,abs(vSx))*(vSx>0.?mod(sg,2.):step(1.5,sg));if(br>-.5)totalEmissiveRadiance+=mix(ax.r*vec3(1.,.96,.88)*uLamp.x+ax.g*vec3(1.,.05,.03)*(uLamp.y+br*5.),(ax.r+ax.g)*vec3(1.,.3,.01)*5.,am);`);
   };
   m.customProgramCacheKey = () => 'car' + !!inst;
   return m;

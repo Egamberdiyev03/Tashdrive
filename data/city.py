@@ -119,7 +119,8 @@ def busway():
     a=max(shapely.line_merge(unary_union([e['g'] for e in R if hd(e['g'])<-65 or hd(e['g'])>150])).geoms,key=lambda l:l.length);b=unary_union([e['g'] for e in R if -20<hd(e['g'])<115])
     pts=[]
     for s in np.arange(30,a.length-45,6):
-        p=a.interpolate(s);q=b.interpolate(b.project(p));pts.append(((p.x+q.x)/2,(p.y+q.y)/2))
+        p=a.interpolate(s);q=b.interpolate(b.project(p));h=head(a,s);m=((p.x+q.x)/2,(p.y+q.y)/2)
+        if not pts or (m[0]-pts[-1][0])*math.cos(h)+(m[1]-pts[-1][1])*math.sin(h)>1.5:pts.append(m) # never backwards
     v=np.array(pts)
     for _ in range(12): v[1:-1]=(v[:-2]+2*v[1:-1]+v[2:])/4
     line=LineString(v).simplify(.06);car=U([e['g'].buffer(5.2,quad_segs=4) for e in R]);way=line.buffer(3.6,cap_style='flat')
@@ -191,17 +192,22 @@ def style(g,h,b,R):
     if h>=26 or name(b) and R.random()<.15:return 3
     return 2
 
-def tile(ix,iy):
-    K=Pack(ix,iy);B0=box(ix*T,iy*T,ix*T+T,iy*T+T);B=B0.buffer(M,join_style='mitre');R=random.Random(ix*7919+iy*104729);clip=shapely.clip_by_rect
-    w=B.bounds; cl=lambda l:[q for q in(clip(g,*w) for g in l) if not q.is_empty]
+def asphalt(B):
+    w=B.bounds; cl=lambda l:[q for q in(shapely.clip_by_rect(g,*w) for g in l) if not q.is_empty]
     E=C['E'](B)
     big=U([e['g'].buffer(e['w']/2,quad_segs=4) for e in E if e['c'] in BIG]); small=U([e['g'].buffer(e['w']/2,quad_segs=3) for e in E if e['c'] not in BIG])
     bs=C['b'](B); bu=U([g for b,g in bs if b['class']!='roof']); 
     road=U([big,small.difference(bu.buffer(.4,quad_segs=1))]).buffer(3,quad_segs=3).buffer(-3,quad_segs=3)
     road=U([road.buffer(-1,quad_segs=2).buffer(1,quad_segs=2),big]).simplify(.1).difference(bu.buffer(.3,quad_segs=1)).intersection(B)
-    bw=P['bus'] if P['bus']['line'].distance(B)<25 else None
+    bw=P['bus'] if P['bus']['line'].distance(B)<25 else None;isl=Polygon()
     if bw: isl=bw['isl'].intersection(B);road=U([road,bw['way'].intersection(B)]).buffer(.5,quad_segs=2).buffer(-.5,quad_segs=2).difference(isl)
     road=shapely.set_precision(U([p for p in polys(road) if p.area>70]),G)
+    return road,bs,bu,bw,isl,big,small
+
+def tile(ix,iy):
+    K=Pack(ix,iy);B0=box(ix*T,iy*T,ix*T+T,iy*T+T);B=B0.buffer(M,join_style='mitre');R=random.Random(ix*7919+iy*104729);clip=shapely.clip_by_rect
+    w=B.bounds; cl=lambda l:[q for q in(clip(g,*w) for g in l) if not q.is_empty]
+    E=C['E'](B);road,bs,bu,bw,isl,big,small=asphalt(B)
     med=[q.buffer(-.6) for q in polys(B.difference(road)) if not(bw and q.representative_point().distance(isl)<.5) and q.area>25 and q.length>40 and q.buffer(-7.5).is_empty]
     foot=U(cl(C['foot'](B))).buffer(.01,quad_segs=1)
     water=U(cl(C['water'](B))).difference(U([road.buffer(2,quad_segs=2),bu]))

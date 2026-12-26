@@ -1,6 +1,7 @@
 """Traffic lights of Tashkent: mapped lights (Overture/OSM points) gathered into junctions, one pole for each way in -> site/signals.json
 {"<ix>_<iy>": [x, z, heading/256, arm dm, kind, offset, ...]} with x, z in decimetres (z south), kind 0/1 first or second street, 2 pedestrian light"""
-import pickle,math,json,collections,shapely
+import pickle,math,json,collections,shapely,sys;sys.path.insert(0,'data')
+import city;city.setup()
 from shapely.geometry import *
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -74,14 +75,14 @@ for g in C:
                 for u,v in zip(xs,xs[1:]):
                     if math.dist(u,v)>.5 and abs(math.sin(math.atan2(v[1]-u[1],v[0]-u[0])-h))>.6:o.append(LineString([u,v]).buffer(e['w']/2,cap_style='flat'))
         return unary_union(o) if o else Polygon()
-    road=unary_union([e['g'].intersection(D.buffer(20)).buffer(e['w']/2+.35) for e in loc]);off=int(c.x*7+c.y*13)%44;put=[]
+    road=city.asphalt(D.buffer(45,quad_segs=1).envelope)[0].buffer(.35,quad_segs=2);off=int(c.x*7+c.y*13)%44;put=[]
     for a in A:
         h=a['h'];ux,uy=math.cos(h),math.sin(h);ray=LineString([a['p'],(a['p'].x+ux*2*r,a['p'].y+uy*2*r)]);X=across(h);x=ray.intersection(X) if not X.is_empty else X
         near=[ (p.x-a['p'].x)*ux+(p.y-a['p'].y)*uy for p in g if abs((p.y-a['p'].y)*ux-(p.x-a['p'].x)*uy)<a['w']/2+3]
         d=a['p'].distance(x)-4.5 if not x.is_empty else min(near)-1 if near else None
         if d is None:stat['skip']+=1;continue
         d=max(-6,min(d,2*r));q=(a['p'].x+ux*d,a['p'].y+uy*d);best=None
-        for o in(a['w']/2+.9,a['w']/2+1.7,a['w']/2+2.8,-(a['w']/2+.9) if a['ow'] else 99,a['w']/2+4.2,a['w']/2+5.6,a['w']/2+7,-(a['w']/2+2) if a['ow'] else 99,a['w']/2+8.5):
+        for o in(a['w']/2+.9,a['w']/2+1.7,a['w']/2+2.8,-(a['w']/2+.9) if a['ow'] else 99,a['w']/2+4.2,a['w']/2+5.6,a['w']/2+7,-(a['w']/2+2) if a['ow'] else 99,a['w']/2+8.5,a['w']/2+10,a['w']/2+11.5):
             if o==99:continue
             z=(q[0]+uy*o,q[1]-ux*o)
             if not road.contains(Point(z)):best=(z,o);break
