@@ -105,12 +105,46 @@ class Near:  # items by window
 def setup():
     global P,C
     P=pickle.load(open('data/city.pkl','rb')); C={}
-    busway()
+    busway();clearways()
     C['E']=Near(P['E'],[e['g'].buffer(0) if 0 else e['g'] for e in P['E']])
     for k in('junc','foot','rail','grass','woods','water','ind','rows'): C[k]=Near(P[k],P[k])
     C['parks']=Near([g for _,g in P['parks']],[g for _,g in P['parks']]); C['trees']=Near(P['trees'],shapely.points(np.array(P['trees'])))
     C['b']=Near(list(zip(P['b'],P['bg'])),P['bg']); C['bp']=Near(list(zip(P['bp'],P['pg'])),P['pg']); C['inf']=Near(P['inf'],[g for _,g in P['inf']])
 
+def clearways():
+    """The street wins over a house drawn on it: a building that stands mostly on the lanes, or as a small one between the two halves of a street, is left out; one that sticks out is cut back to the kerb"""
+    E=[e for e in P['E'] if e['c'] in BIG];S=[e['g'].buffer(e['w']/2+.7,quad_segs=3) for e in E];TS=STRtree(S)
+    O=[e for e in E if e['ow'] and not e['link'] and e['c'] in MAIN];TO=STRtree([e['g'] for e in O]);P['cleared']=[];new={}
+    def between(c):
+        L=[]
+        for i in TO.query(c.buffer(24)):
+            e=O[i];s=e['g'].project(c);q=e['g'].interpolate(s);d=q.distance(c)
+            if d>24 or s<.01 or s>e['g'].length-.01:continue
+            h=head(e['g'],s)
+            if (c.y-q.y)*math.cos(h)-(c.x-q.x)*math.sin(h)>0:L.append((h,d))
+        return any(math.cos(a-b)<-.85 and p+q<36 for a,p in L for b,q in L)
+    def trim(g,hit):
+        cov=U([S[i] for i in hit]);r=g.difference(cov)
+        if r.area>.97*g.area and g.intersection(cov).buffer(-.25).is_empty:return g
+        p=[q for q in polys(r.buffer(-.8,join_style='mitre').buffer(.8,join_style='mitre').intersection(r),14)];a=sum(q.area for q in p)
+        return None if a<.45*g.area or not p else U(p) if len(p)>1 else p[0]
+    for key,gk in(('b','bg'),('bp','pg')):
+        G=np.array(P[gk],dtype=object);hits=collections.defaultdict(list)
+        for i,j in zip(*TS.query(G,predicate='intersects')):hits[i].append(j)
+        cand=set(hits)
+        if key=='b':cand|=set(np.unique(TO.query(G,predicate='dwithin',distance=14)[0]).tolist())
+        out=set();geo=list(P[gk])
+        for i in cand:
+            b=P[key][i];g=geo[i]
+            if b.get('class')=='roof' or (b.get('min_height') or 0)>4:continue
+            r=trim(g,hits[i]) if i in hits else g
+            if r is not None and key=='b' and g.area<900 and between(g.representative_point()):r=None
+            if r is g:continue
+            P['cleared'].append(g.bounds)
+            if r is None:out.add(i)
+            else:geo[i]=r
+        P[key]=[b for i,b in enumerate(P[key]) if i not in out];P[gk]=[g for i,g in enumerate(geo) if i not in out];new[key]=(len(out),len(P['cleared']))
+    P['cleared_n']=new
 def busway():
     """Shota Rustaveli: a two-lane busway down the middle, behind kerbs, with three car lanes on either side; platforms at the mapped stops"""
     R=[e for e in P['E'] if e['n']=="Shota Rustaveli ko'chasi" and e['ow']==1 and e['w']>10]
@@ -382,9 +416,10 @@ def tile(ix,iy):
     def park1(x,y,h):
         if not inn(x,y) or shapely.contains_xy(bu2,x,y) or any(math.dist((x,y),o)<2.45 for o in cells(pgd,x,y,6)) or any(math.dist((x,y),o)<2 for o in cells(tg,x,y,6)):return
         pgd.setdefault((int(x//6),int(y//6)),[]).append((x,y));parked.append((x,y,h))
+    lanes=U([e['g'].buffer(e['w']/2+1.2,cap_style='flat') for e in E if e['c'] in BIG]) # mapped car parks that reach over a street
     for c,g in I0:
         if c!='parking' or 'Polygon' not in g.geom_type:continue
-        g=g.buffer(-.6)
+        g=g.buffer(-.6).difference(lanes)
         if g.is_empty:continue
         r=rnd(*g.representative_point().coords[0]);_,h=slab(g);cc=g.centroid;rg=affinity.rotate(g,-h,origin=cc,use_radians=True);shapely.prepare(rg);x0,y0,x1,y1=rg.bounds;row=0;y=y0+2.4
         while y<y1:
@@ -494,6 +529,14 @@ if __name__=='__main__':
         for f,d in F.items():open(f,'w').write(json.dumps(d,separators=(',',':')))
         json.dump(dict(l=[round(v*10) for x,y in L.coords for v in(x,-y)],s=[[round(z,1),k] for z,k in P['bus']['stops']]),open('site/bus.json','w'),separators=(',',':'))
         print('files',list(F),'stops',P['bus']['stops'],'len',L.length)
+    if m=='changed': # city.py changed n/of: rebuild the tiles round every building that was taken off a street
+        setup();print(P['cleared_n']);n,of=map(int,sys.argv[2].split('/'));L=sorted({(i,j) for a,b,c,d in P['cleared'] for i in range(math.floor((a-M)/T),math.floor((c+M)/T)+1) for j in range(math.floor((b-M)/T),math.floor((d+M)/T)+1)}&set(tiles()));print('tiles',len(L));L=L[n::of]
+        import multiprocessing as mp
+        with mp.Pool(4) as p:
+            for k,r in enumerate(p.imap_unordered(run,L,4)):
+                if r[2]<0:print(*r,flush=True)
+                if k%100==99:print(k+1,round(time.time()-t0),'s',flush=True)
+        print('done',len(L))
     if m=='index':setup();index()
     if m=='tiles':
         import multiprocessing as mp
