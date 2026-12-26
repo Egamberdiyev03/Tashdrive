@@ -219,7 +219,7 @@ function respawn(x, z, yaw) {
 /* ---------- accidents ---------- */
 let bits, wrecks, fire, stage = 0, fuse = 0, gone = 0, dents = [0, 0, 0, 0], slow = 0, was = null; const CQ = new THREE.Quaternion(), CV = new V3(), paintRGB = new THREE.Color();
 function crashFx(dt) {
-  const T = car.tum, sh = rig?.shell; paintRGB.set(PAINT[+store.get('paint2', 0)] ?? '#888'); const col = [paintRGB.r, paintRGB.g, paintRGB.b];
+  const T = car.tum, sh = rig?.shell; sh?.step(); paintRGB.set(PAINT[+store.get('paint2', 0)] ?? '#888'); const col = [paintRGB.r, paintRGB.g, paintRGB.b];
   if (car.bumps.length) {
     const l = [...car.bumps].sort((a, b) => b.rel - a.rel), top = l[0]; if (top.rel > 2.2) { car.hurt(top.rel); zone(dents, top.n[0], top.n[2], Math.min(.5, (top.rel - 1.5) * .04)); sh?.hit(top.l, top.n, top.rel, top.post ? .62 : top.m ? 1.05 : 1.5); const o = l.find(q => Math.hypot(q.l[0] - top.l[0], q.l[2] - top.l[2]) > .9 && q.rel > 3); if (o) sh?.hit(o.l, o.n, o.rel, o.post ? .62 : 1.05); }
     if (top.rel > 4) { bits.burst(top.px, .6, top.pz, top.nx, top.nz, top.rel, col); snd.crash(top.rel); if (Math.abs(top.n[0]) > .6 && top.rel > 6 && rig) { const i = (top.l[0] < 0 ? 1 : 0) + (top.l[2] < 0 ? 2 : 0); rig.wheels[i].bend = Math.max(-.24, Math.min(.24, (rig.wheels[i].bend ?? 0) + (top.l[0] > 0 ? 1 : -1) * .1)); } }
@@ -382,6 +382,8 @@ async function boot() {
   document.querySelectorAll('#gfx button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.g === level); b.onclick = () => { if (b.dataset.g !== level) { store.set('gfx', b.dataset.g); location.reload(); } }; });
   tick(.016, false); // the lamps of this hour are on before the shaders are built, so nothing is built twice
   if (composer) renderer.setRenderTarget(composer.renderTarget1); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 9000))]); } catch {} renderer.setRenderTarget(null);
+  if (spots) for (const bare of [false, true]) W.warm.add(spots.plate(['A', 'talim'], 0, 1, 0, 0, 2, bare)); // street signs and rooftop lettering too
+  if (rig?.shell) { rig.shell.hit([0, .6, 2], [0, 0, -1], 14, 1.2); while (rig.shell.todo.length) rig.shell.step(); rig.shell.repair(); } // the denting code has run once, so the first real blow is as quick as the next
   W.warm.visible = true; W.warm.position.set(car.x, .2, car.z); W.warm.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } }); tick(.016); scene.remove(W.warm); // one real frame with every landmark material: textures and shadow shaders are ready before the drive
   bar.style.width = '100%'; document.body.classList.add('ready'); $('#go').focus();
   $('#go').onclick = () => { snd.start(); playing = true; document.body.classList.add('play'); camYaw = car.yaw; canvas.focus(); if (touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } };

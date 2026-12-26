@@ -65,13 +65,14 @@ export function crumple(geo, p, n, depth, reach) {
 }
 /** The player's bodywork: remembers its first shape so that it can be repaired. */
 export class Shell {
-  constructor(geos, dz, glass) { this.g = geos.filter(Boolean); this.dz = dz; this.o = this.g.map(g => (g.userData.mv = new Float32Array(g.attributes.position.count), [g.attributes.position.array.slice(), g.attributes.normal.array.slice()])); /* kept from the start, so that the first blow costs no more than the next */ this.total = 0; this.front = 0; this.crack = []; this.glass = glass; if (glass) cracked(glass, this.u = { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }); }
+  constructor(geos, dz, glass) { this.g = geos.filter(Boolean); this.dz = dz; this.o = this.g.map(g => (g.userData.mv = new Float32Array(g.attributes.position.count), [g.attributes.position.array.slice(), g.attributes.normal.array.slice()])); /* kept from the start, so that the first blow costs no more than the next */ this.todo = []; this.total = 0; this.front = 0; this.crack = []; this.glass = glass; if (glass) cracked(glass, this.u = { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }); }
   hit(p, n, speed, reach) { // p, n in the car's frame (centre of mass on the ground)
     const depth = clamp((speed - 1.6) * .025, 0, .5) * (Math.abs(n[1]) > .7 ? .55 : 1); if (depth < .012) return 0; const q = [p[0], p[1], p[2] - this.dz];
-    this.g.forEach((g, i) => { this.o[i] ??= [g.attributes.position.array.slice(), g.attributes.normal.array.slice()]; crumple(g, q, n, depth, reach); }); this.total += depth; if (n[2] < -.5) this.front += depth;
+    for (const g of this.g) this.todo.push([g, q, n, depth, reach]); this.total += depth; if (n[2] < -.5) this.front += depth;
     if (this.u && speed > 5) { const k = this.crack.length % 4; this.crack.push(1); this.u.value[k].set(q[0], Math.max(1, q[1]), q[2] + n[2] * .9, Math.min(1, speed / 14)); } return depth;
   }
-  repair() { this.g.forEach((g, i) => { const o = this.o[i]; if (!o) return; g.attributes.position.array.set(o[0]); g.attributes.normal.array.set(o[1]); g.userData.mv?.fill(0); g.attributes.position.clearUpdateRanges(); g.attributes.normal.clearUpdateRanges(); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }); this.total = this.front = 0; this.crack.length = 0; this.u?.value.forEach(v => v.set(0, 0, 0, 0)); }
+  step() { const j = this.todo.shift(); if (j) crumple(...j); } // one part of the body per frame: together they would hold the picture up at the moment of the blow
+  repair() { this.todo.length = 0; this.g.forEach((g, i) => { const o = this.o[i]; if (!o) return; g.attributes.position.array.set(o[0]); g.attributes.normal.array.set(o[1]); g.userData.mv?.fill(0); g.attributes.position.clearUpdateRanges(); g.attributes.normal.clearUpdateRanges(); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }); this.total = this.front = 0; this.crack.length = 0; this.u?.value.forEach(v => v.set(0, 0, 0, 0)); }
 }
 function cracked(m, u) { // a web of white lines spreading from each blow
   m.onBeforeCompile = s => {

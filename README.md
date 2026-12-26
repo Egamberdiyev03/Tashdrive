@@ -45,7 +45,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 
 ### Mashhur joylar, ko'rinish va tezlik
 
-`python3 data/landmarks.py` xaritadan binolar konturi, metro bekatlari, estakada va ustunlarni `public/landmarks.json` ga chiqaradi. `public/js/landmarks.js` shu konturlar ustiga binolarni kod bilan quradi va yaqinlashganda ko'rsatadi. `public/js/look.js` tuman, rang va devor soyasi, `public/js/pace.js` esa kadr vaqtini o'lchab tasvirni qurilma kuchiga moslaydi.
+`python3 data/landmarks.py`, so'ng `data/stairs.py` (metro zinalarini yo'l va uylardan chetga suradi) xaritadan binolar konturi, metro bekatlari, estakada va ustunlarni `public/landmarks.json` ga chiqaradi. `public/js/landmarks.js` shu konturlar ustiga binolarni kod bilan quradi va yaqinlashganda ko'rsatadi. `public/js/look.js` tuman, rang va devor soyasi, `public/js/pace.js` esa kadr vaqtini o'lchab tasvirni qurilma kuchiga moslaydi.
 
 ### Avariya, piyoda yurish, 585 joy, fotosurat teksturalar (2026-12-26)
 - `public/js/crash.js`: ag'darilish, kuzov pachoqlanishi, oyna sinishi, uchqun va tutun.

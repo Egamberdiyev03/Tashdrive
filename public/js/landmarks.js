@@ -31,7 +31,7 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   // floodlights after dark: brightest low down, blue on the television tower's shaft
   for (const [k, c, h] of [['trim', '1.,.8,.52', 26], ['screen', '1.,.76,.44', 30], ['tile', '.9,.86,1.', 90], ['metal', '.55,.72,1.', 400], ['sheet', '.16,.42,1.', 900]]) { const m = X[k], old = m.onBeforeCompile, key = m.customProgramCacheKey(), g = Object.hasOwn(m, 'onBeforeCompile'); m.onBeforeCompile = (s, r) => { if (g) old.call(m, s, r); s.uniforms.uNt = night; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFY;').replace('#include <project_vertex>', '#include <project_vertex>\nvFY=(modelMatrix*vec4(transformed,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNt;varying float vFY;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(${c})*uNt*.27*exp(-max(vFY,0.)/${h}.);`); }; m.customProgramCacheKey = () => (g ? key : '') + 'flood' + k; }
   Object.assign(X, materials2({ std, cv, tex, night, lights }));
-  const warm = new THREE.Group(); warm.visible = false; for (const k in X) { const m = new Mesher(); m.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); warm.add(new THREE.Mesh(m.geometry(), X[k])); } scene.add(warm); W.warm = warm; // compiled while loading, so no stutter when the first landmark appears
+  const warm = new THREE.Group(); warm.visible = false; for (const k in X) { const m = new Mesher(); m.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); warm.add(new THREE.Mesh(m.geometry(), X[k])); } for (const k in F) { const m = new Mesher(); m.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE); warm.add(new THREE.Mesh(m.geometry(), F[k])); } scene.add(warm); W.warm = warm; // compiled while loading, so no stutter when the first landmark appears
   const mat = k => X[k] ?? F[k] ?? F.trim, signs = new Map();
   const signM = (text, bg = '#0b4ea2', fg = '#fff', glow = .9) => { // lettering that lights up after dark
     const k = [text, bg, fg].join('|'); let s = signs.get(k); if (s) return s; const [m, q] = cv(8, 8); q.font = '700 84px Overpass, Arial, sans-serif'; const w = Math.min(1500, Math.ceil(q.measureText(text).width + 70)), [c, g] = cv(w, 128);
@@ -82,7 +82,12 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
     }
     // the same treatment for every side of an outline
     sides(r, f, min = 0) { r.forEach((a, i) => { const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < min) return; const yaw = Math.atan2(-(b[1] - a[1]) / l, (b[0] - a[0]) / l), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; f(this.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(nx, nz)), l, i, yaw); }); }
-    done() { const G = new THREE.Group(); for (const [k, m] of this.B) if (m.count) { const o = new THREE.Mesh(m.geometry(), mat(k)); o.position.set(this.x, 0, this.z); G.add(o); } for (const o of this.o) G.add(o); G.traverse(o => { o.receiveShadow = true; o.updateMatrix(); o.matrixAutoUpdate = false; }); return G; }
+    *parts(G) { // one material at a time, so that a big building can reach the graphics card over several frames
+      const put = o => { o.traverse(q => { q.receiveShadow = true; q.updateMatrix(); q.matrixAutoUpdate = false; }); G.add(o); };
+      for (const [k, m] of this.B) if (m.count) { const o = new THREE.Mesh(m.geometry(), mat(k)); o.position.set(this.x, 0, this.z); put(o); yield; }
+      for (const o of this.o) put(o);
+    }
+    done() { const G = new THREE.Group(); for (const _ of this.parts(G)); return G; }
   }
   const add = (x, z, r, reach, build, solid = [], cut = solid) => { for (const q of solid) q.forEach((a, i) => { const b = q[(i + 1) % q.length]; wall(a[0], a[1], b[0], b[1]); }); list.push({ x, z, r, reach, build, cut: cut.map(q => ({ q, b: [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))] })), g: null }); };
   const taken = new Set(), take = (x, z, r) => { for (let i = Math.floor((x - r) / 4); i <= (x + r) / 4; i++) for (let j = Math.floor((z - r) / 4); j <= (z + r) / 4; j++) taken.add(i * 20011 + j); }; // no trees here
@@ -210,9 +215,9 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   }
   for (const [x, y] of J.piers) post(x, -y, 1.15);
   for (const l of lines) for (let q = 0; q < l.L; q += 6) { const p = onLine(l, q); take(p[0], p[1], 5); }
-  { // raised stations: platforms under a ribbed glass vault, stairs down to both pavements
+  { // raised stations: platforms under a ribbed glass vault, stairs down to both pavements (their side is measured to the north in the data, to the south here)
     const TONE = [[.12, .4, .62], [.12, .52, .5], [.7, .45, .14], [.5, .2, .3], [.2, .42, .26]];
-    J.el.forEach(([name, x, y, a, st], i) => { const z = -y, yaw = a, half = 52, wd = 10.5, cut = S.drop.map(ring).filter(r => Math.hypot(mid(r)[0] - x, mid(r)[1] - z) < 70); add(x, z, 80, FAR * .8, k => {
+    J.el.forEach(([name, x, y, a, sides], i) => { const st = sides.map(([u, o]) => [u, -o]), z = -y, yaw = a, half = 52, wd = 10.5, cut = S.drop.map(ring).filter(r => Math.hypot(mid(r)[0] - x, mid(r)[1] - z) < 70); add(x, z, 80, FAR * .8, k => {
       const f = k.at(x, z, yaw), T = TONE[i % 5]; f.box(0, DK - 1.4, 0, half * 2, 1.4, wd * 2 + 1, [.8, .79, .76]); for (const s of [-1, 1]) { f.box(0, DK, s * 7.4, half * 2, 1.05, 6, [.58, .57, .55]); f.box(0, DK + 1.05, s * 4.6, half * 2, .02, .35, [.95, .8, .2], 'tile'); f.box(0, DK - 1.6, s * (wd + .5), half * 2 + .4, 2.4, .5, T, 'tile'); f.box(0, DK + .8, s * (wd + .35), half * 2, 3, .14, [.36, .5, .58], 'pane'); for (let u = -half; u <= half; u += 6.5) f.box(u, DK + .8, s * (wd + .4), .22, 3, .3, WHITE, 'metal'); }
       const N = 12, R = wd + .9, H = 6.2, pt = j => { const t = j / N * Math.PI; return [Math.cos(t) * R, DK + 3.8 + Math.sin(t) * H]; }; for (let j = 0; j < N; j++) { const p = pt(j), q = pt(j + 1), n = [(p[0] + q[0]) / 2 / R / R, ((p[1] + q[1]) / 2 - DK - 3.8) / H / H], l = Math.hypot(...n), g = j < 4 || j > 7; for (const o of [1, -1]) { const V = [[-half, p[1] , p[0]], [half, p[1], p[0]], [half, q[1], q[0]], [-half, q[1], q[0]]]; f.quad(...(o > 0 ? V : [V[1], V[0], V[3], V[2]]), [0, o * n[1] / l, o * n[0] / l], [[0, 0], [half / 1.5, 0], [half / 1.5, 1], [0, 1]], g ? 'pane' : 'metal', g ? [.38, .52, .6] : WHITE); } for (let u = -half; u <= half; u += 6.5) { const A = f.w(u, p[1] + .12, p[0]), B = f.w(u, q[1] + .12, q[0]); k.tube(A, B, .2, .2, 4, 'metal', WHITE); } }
       for (const [u, o] of st) { const s = Math.sign(o), e = Math.abs(o); f.box(u, 0, s * e, 12, 3.4, 4.2, WHITE); f.box(u, .4, s * (e + 2.15), 10.6, 2.5, .1, [.24, .34, .4], 'pane'); f.box(u, 3.4, s * e, 13, .5, 5, T, 'tile'); f.box(u - 4 * Math.sign(u), 3.8, s * e, 4.4, DK - 1.6, 4, [.4, .54, .6], 'pane'); f.box(u - 4 * Math.sign(u), DK + 2.2, s * e, 5, .4, 4.6, WHITE); if (e > wd + 1) f.box(u - 4 * Math.sign(u), DK - .6, s * (e + wd) / 2, 3.4, 2.7, e - wd, [.4, .54, .6], 'pane'); const p = f.w(u, 0, s * e), g = k.at(p[0], p[2], yaw + (s < 0 ? Math.PI : 0)); g.sign('M ' + name, 0, 4.5, 2.4, .95, '#0b4ea2'); g.box(-7.4, 0, 1.4, .16, 4.6, .16, STEEL, 'metal'); g.box(-7.4, 4.2, 1.4, 1.1, 1.1, .2, [.04, .3, .64], 'tile'); g.sign('M', -7.4, 4.75, 1.52, .9, '#0b4ea2'); }
@@ -304,8 +309,8 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
   places2({ add, Kit, ring, mid, shrink, S, W, Q, F, cv, tex, std, lights, night, post, take, glassy, fins, base, GIANT, FAR });
 
   /* ---------- show, hide, forget ---------- */
-  // building the shapes and handing them to the graphics card take a frame each, so neither can be felt while driving
-  const show = (l, now) => { if (!l.k) { l.k = new Kit(l.x, l.z); l.build(l.k); if (!now) return; } l.g = l.k.done(); l.k = null; scene.add(l.g); }, hide = l => { scene.remove(l.g); l.g.traverse(o => o.geometry?.dispose()); l.g = null; };
+  // building the shapes takes a frame and every material after it one more, so none can be felt while driving
+  const show = (l, now) => { if (!l.k) { l.k = new Kit(l.x, l.z); l.build(l.k); l.k.G = new THREE.Group(); l.k.it = l.k.parts(l.k.G); scene.add(l.k.G); if (!now) return; } let r; do r = l.k.it.next(); while (now && !r.done); if (!r.done) return; l.g = l.k.G; l.k = null; l.c = undefined; }, hide = l => { scene.remove(l.g); l.g.traverse(o => o.geometry?.dispose()); l.g = null; };
   const shR = Q.reach * 1.7 + 40;
   return {
     make(l) { const k = new Kit(l.x, l.z); l.build(k); return k.done(); }, list, hides: (x, z) => list.some(l => l.cut.some(({ q, b }) => x > b[0] - 1 && x < b[2] + 1 && z > b[1] - 1 && z < b[3] + 1 && inside(q, x, z))),
