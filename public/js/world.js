@@ -103,7 +103,8 @@ export async function buildWorld(scene, city, Q, base, step) {
     const e = { o, x: s.center.x + t.ox, z: s.center.z + t.oz, r: s.radius, far, shadow, own }; t.items.push(e); see(e); return o;
   };
   let sx = 1e9, sz = 1e9; const shR = Q.reach * 1.7 + 40;
-  const see = e => { const d = Math.hypot(e.x - sx, e.z - sz) - e.r; e.o.visible = d < e.far; e.o.castShadow = e.shadow && d < shR; };
+  const see = e => { const d = Math.hypot(e.x - sx, e.z - sz) - e.r; e.o.visible = d < (e.far > 1e8 ? e.far : e.far * sight); e.o.castShadow = e.shadow && d < shR * (.6 + .4 * sight); };
+  let sight = 1; W.sight = v => { if (v === sight) return; sight = v; for (const t of W.tiles.values()) for (const e of t.items) see(e); }; // small things end nearer when the phone falls behind
   function* instances(t, geo, mat, list, { cell = 250, set, color, ...o } = {}) {
     const C = new Map(); for (const e of list) { const k = cell ? Math.floor(e[0] / cell) * 1000 + Math.floor(e[2] / cell) : 0; (C.get(k) ?? C.set(k, []).get(k)).push(e); }
     for (const l of C.values()) {
@@ -458,7 +459,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   /* ---------- streaming ---------- */
   const files = new Map(), index = new Set(Object.keys(city.far)); W.stamp = 0; W.index = index;
   const dist = (ix, iy, x, z) => Math.hypot(Math.max(ix * T - x, 0, x - ix * T - T), Math.max(-iy * T - T - z, 0, z + iy * T));
-  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=1473eb5c`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
+  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=a77f1651`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
   function* full(t) { yield* groundTile(t); t.ready = 1; yield* buildingTile(t); yield* treeTile(t); yield* furniture.tile(t); }
   const fresh = (key, extra) => { const [ix, iy] = key.split('_').map(Number), t = { key, ix, iy, ox: ix * T, oz: -iy * T, ...extra, group: new THREE.Group(), items: [] }; t.group.position.set(t.ox, 0, t.oz); t.group.updateMatrix(); t.group.updateMatrixWorld(true); t.group.matrixAutoUpdate = false; scene.add(t.group); return t; };
   const wipe = t => { scene.remove(t.group); for (const e of t.items) { if (e.o.isInstancedMesh) e.o.dispose(); if (!e.o.isInstancedMesh || e.o.ownGeo) e.o.geometry.dispose(); } };

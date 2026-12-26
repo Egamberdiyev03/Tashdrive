@@ -70,7 +70,7 @@ export class Traffic {
     for (const p of t.stops ?? []) { let b = 13, B = null, S = 0; for (const e of E) { if (e.L < 40 || e.w < 7.4) continue; for (let i = 1; i < e.q.length; i++) { const a = e.q[i - 1], c = e.q[i], l = e.d[i] - e.d[i - 1]; if (l < .1) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, x = p[0] - a[0], z = p[2] - a[1], u = x * dx + z * dz, o = z * dx - x * dz; if (u >= 0 && u <= l && o > 0 && o < b) { b = o; B = e; S = e.d[i - 1] + u; } } } if (B && S > 16 && S < B.L - 9) (B.stops ??= []).push(S); } // bus stops standing to the right of a street
     for (const e of E) e.stops?.sort((a, b) => a - b); this.E.set(t.key, E); this.px = 1e9;
   }
-  remove(t) { const E = new Set(this.E.get(t.key)); for (const e of E) { const l = this.out.get(e.a)?.filter(f => !E.has(f)); l?.length ? this.out.set(e.a, l) : this.out.delete(e.a); } for (const c of this.cars) if (c.on && (E.has(c.e) || E.has(c.nx))) { c.on = false; c.z = 1e5; } this.E.delete(t.key); this.px = 1e9; }
+  remove(t) { const E = new Set(this.E.get(t.key)); for (const e of E) { const l = this.out.get(e.a)?.filter(f => !E.has(f)); l?.length ? this.out.set(e.a, l) : this.out.delete(e.a); } for (const c of this.cars) if (c.n2 && E.has(c.n2.e)) c.n2 = null; for (const c of this.cars) if (c.on && (E.has(c.e) || E.has(c.nx))) { c.on = false; c.z = 1e5; } this.E.delete(t.key); this.px = 1e9; }
   roam(P) { if (Math.hypot(P.x - this.px, P.z - this.pz) < 50) return; this.px = P.x; this.pz = P.z; this.main = []; for (const E of this.E.values()) for (const e of E) if (e.L > 12 && e.w > 7.4 && Math.hypot(e.m[0] - P.x, e.m[1] - P.z) < 320 + e.L / 2) this.main.push(e); }
   at(e, s, o) { const d = e.d; let i = 1; while (i < d.length - 1 && d[i] < s) i++; const a = e.q[i - 1], b = e.q[i], l = d[i] - d[i - 1] || 1, t = (s - d[i - 1]) / l, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; return [a[0] + dx * l * t - dz * o, a[1] + dz * l * t + dx * o, dx, dz]; }
   lane(e, r) { if (e.off) return e.off; if (e.o) { const n = Math.max(1, Math.round((e.w - .8) / 3.6)); return ((Math.floor(r * n) + .5) / n - .5) * (e.w - .8); } const n = Math.max(1, Math.round((e.w / 2 - .4) / 3.6)); return (Math.floor(r * n) + .5) / n * (e.w / 2 - .4); }
@@ -106,6 +106,16 @@ export class Traffic {
       if (c.stun > 0) { c.stun -= dt; this.slide(c, dt); continue; }
       // obstacles in the lane ahead; when cars from different sides wait for each other, the one with the lower number goes first
       let block = false; c.push = c.wait > 12 ? 5 : (c.push ?? 0) - dt; const look = 5 + c.hl + c.v * 1.5; for (const o of [P, ...this.also, ...this.w.folk ?? [], ...this.friends, ...this.bots, ...this.cars]) { if (o === c || o.on === false) continue; if (c.push > 0 && o.wait > 6 && o.i > c.i && Math.cos(o.yaw - c.yaw) < .94) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * sn + dz * cs; const ol = o.hl ?? .5; if (f < 0 || f > look + ol + 1 || c.bus && o.bus && o.e !== c.e) continue; const l = Math.abs(dx * cs - dz * sn); if (l < c.hw + (o.hw ?? .85) + .22 + f * .02) { const w = Math.max(0, (f - c.hl - ol - 2.2) * .75); if (w < want) { want = w; block = f > c.hl + ol + 3 && Math.hypot(o.vx || 0, o.vz || 0) < Math.max(1.5, c.v * .6); } } }
+      if (c.nx && !c.bus && c.e.L - c.s < 32) { // round the corner: a line just behind it would come up too late to brake for
+        let m = c.e.L - c.s; if (c.nx.L < 24 && c.n2?.of !== c.nx) c.n2 = { of: c.nx, e: this.next(c.nx, c.city) }; // a crossing is made of short pieces, so look two ahead
+        for (const e of c.nx.L < 24 && c.n2.e ? [c.nx, c.n2.e] : [c.nx]) {
+          const q = this.at(e, 0, this.lane(e, c.r)); if (q[2] * sn + q[3] * cs < .8) for (const g of this.w.signals) {
+            const dx = g.x - q[0], dz = g.z - q[1]; if (Math.abs(dx) > 24 || Math.abs(dz) > 24 || g.hx * q[2] + g.hz * q[3] < .8) continue; const f = dx * q[2] + dz * q[3], l = dz * q[2] - dx * q[3], u = g.arm < 0 ? -l : l; if (f < 1 || f > 22 || u < 0 || u > Math.abs(g.arm) * 2 + 1) continue;
+            if (lamp(g.k, g.o, this.w.time.value)[0] !== 2) want = Math.min(want, Math.max(0, (m + f - c.hl - .7) * .55));
+          }
+          m += e.L;
+        }
+      }
       for (const g of this.w.signals) { // stop with the bumper at the line, unless it turns yellow too late to brake
         const dx = g.x - c.x, dz = g.z - c.z; if (Math.abs(dx) > 55 || Math.abs(dz) > 55 || g.hx * sn + g.hz * cs < .8) continue; const f = dx * sn + dz * cs - c.hl, l = dz * sn - dx * cs, u = g.arm < 0 ? -l : l; if (f < -.6 || f > 45 || (c.bus ? Math.abs(l) > 24 : u < 0 || u > Math.abs(g.arm) * 2 + 1)) continue; // l: how far right of the car the pole stands
         const [go] = lamp(g.k, g.o, this.w.time.value); if (go === 2 || go === 1 && c.v * c.v / 11 > f) continue; want = Math.min(want, Math.max(0, (f - .7) * .65)); if (go === 0) red = true;
@@ -113,7 +123,7 @@ export class Traffic {
       if ((c.bus || c.city) && c.e.stops) { const S = c.e.stops, k = S.findIndex(q => q > c.s - 3); if (k >= 0 && S[k] !== c.done) { const f = S[k] - c.s; if (f < 45) want = Math.min(want, Math.max(0, f * .45)); if (f < .8 && c.v < .5) { want = 0; if ((c.halt += dt) > (c.city ? 5 : 7)) { c.done = S[k]; c.halt = 0; } } } } // doors open for seven seconds at each platform
       if (block && !c.bus && (c.v > 1.5 || c.city) && (c.chg = (c.chg ?? 0) - dt) < 0) this.pass(c, P, sn, cs);
       // advance along the route and steer towards a point ahead
-      c.s += c.v * dt; if (!c.bus) c.nx ??= this.next(c.e, c.city); else if (c.s > c.e.L - 12) { c.on = false; c.z = 1e5; continue; } c.wait = c.halt ? 0 : c.wait;
+      c.s += c.v * dt; if (!c.bus) { if (!c.nx) { c.nx = c.n2?.of === c.e ? c.n2.e : this.next(c.e, c.city); c.n2 = null; } } else if (c.s > c.e.L - 12) { c.on = false; c.z = 1e5; continue; } c.wait = c.halt ? 0 : c.wait;
       const ahead = 3.5 + c.v * .55; let t;
       if (c.s + ahead < c.e.L || !c.nx) { if (!c.nx) want = Math.min(want, Math.max(0, (c.e.L - c.s - 4) * .5)); t = this.at(c.e, Math.min(c.s + ahead, c.e.L), this.lane(c.e, c.r)); }
       else t = this.at(c.nx, Math.min(c.nx.L, c.s + ahead - c.e.L), this.lane(c.nx, c.r));

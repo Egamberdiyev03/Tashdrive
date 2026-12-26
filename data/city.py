@@ -144,6 +144,18 @@ def clearways():
             if r is None:out.add(i)
             else:geo[i]=r
         P[key]=[b for i,b in enumerate(P[key]) if i not in out];P[gk]=[g for i,g in enumerate(geo) if i not in out];new[key]=(len(out),len(P['cleared']))
+    # small residential streets: only a house whose walls the lane runs right through, so that archways and corners stay
+    A=[e['g'] for e in P['E'] if e['c']=='living_street'];S=[g.buffer(3,quad_segs=3) for g in A];TS=STRtree(A);P['cleared_l']=[]
+    for key,gk in(('b','bg'),('bp','pg')):
+        G=np.array(P[gk],dtype=object);hits=collections.defaultdict(list);out=set();geo=list(P[gk])
+        for i,j in zip(*TS.query(G,predicate='intersects')):hits[i].append(j)
+        for i,h in hits.items():
+            b=P[key][i];g=geo[i]
+            if b.get('class')=='roof' or (b.get('min_height') or 0)>4 or sum(A[j].intersection(g.buffer(-.5)).length for j in h)<1:continue
+            r=trim(g,h);P['cleared_l'].append(g.bounds)
+            if r is None:out.add(i)
+            else:geo[i]=r
+        P[key]=[b for i,b in enumerate(P[key]) if i not in out];P[gk]=[g for i,g in enumerate(geo) if i not in out];new[key+' l']=(len(out),len(P['cleared_l']))
     P['cleared_n']=new
 def busway():
     """Shota Rustaveli: a two-lane busway down the middle, behind kerbs, with three car lanes on either side; platforms at the mapped stops"""
@@ -529,8 +541,8 @@ if __name__=='__main__':
         for f,d in F.items():open(f,'w').write(json.dumps(d,separators=(',',':')))
         json.dump(dict(l=[round(v*10) for x,y in L.coords for v in(x,-y)],s=[[round(z,1),k] for z,k in P['bus']['stops']]),open('site/bus.json','w'),separators=(',',':'))
         print('files',list(F),'stops',P['bus']['stops'],'len',L.length)
-    if m=='changed': # city.py changed n/of: rebuild the tiles round every building that was taken off a street
-        setup();print(P['cleared_n']);n,of=map(int,sys.argv[2].split('/'));L=sorted({(i,j) for a,b,c,d in P['cleared'] for i in range(math.floor((a-M)/T),math.floor((c+M)/T)+1) for j in range(math.floor((b-M)/T),math.floor((d+M)/T)+1)}&set(tiles()));print('tiles',len(L));L=L[n::of]
+    if m=='changed': # city.py changed n/of [l]: rebuild the tiles round every building that was taken off a street (l: only the small residential ones)
+        setup();print(P['cleared_n']);n,of=map(int,sys.argv[2].split('/'));L=sorted({(i,j) for a,b,c,d in P['cleared_l' if 'l' in sys.argv[3:] else 'cleared'] for i in range(math.floor((a-M)/T),math.floor((c+M)/T)+1) for j in range(math.floor((b-M)/T),math.floor((d+M)/T)+1)}&set(tiles()));print('tiles',len(L));L=L[n::of]
         import multiprocessing as mp
         with mp.Pool(4) as p:
             for k,r in enumerate(p.imap_unordered(run,L,4)):

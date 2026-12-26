@@ -308,7 +308,7 @@ const crosses = (ax, az, bx, bz, s) => { const o = (px, pz, qx, qz, rx, rz) => (
 let race = null, net, mates, horning = false, mateT = 0, car, traffic, input, bloom, ao, playing = false, muted = false, clock = 0, last = 0, hudT = 0; const snd = new Sound(), lampLights = [];
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer?.setPixelRatio(ratio); composer?.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); smoke.u.h.value = signals.u.h.value = h * ratio; if (fire) fire.u.h.value = h * ratio; }
 const VW = new V3(), carShadow = () => root.traverse(o => { if (o.isMesh) { o.userData.sh ??= o.castShadow; o.castShadow = o.userData.sh && pace.s.sh < 2; } }); // while shadows skip frames, moving cars keep only the soft one below them
-function settle(s) { ratio = s.ratio; if (ao) ao.enabled = s.ao !== 0; if (crowd) crowd.far = .45 + .55 * s.near; W.treeNear.value = Q.treeNear * s.near; fleet.detail(s.near, s.reach, s.sh < 2); traffic?.buses.detail(s.sh < 2); pace ??= { s }; pace.s = s; carShadow(); renderer.shadowMap.needsUpdate = true; resize(); }
+function settle(s) { ratio = s.ratio; if (ao) ao.enabled = s.ao !== 0; if (crowd) crowd.far = .45 + .55 * s.near; W.treeNear.value = Q.treeNear * s.near; W.sight(s.near < .6 && Q.fine > 95 ? 95 / Q.fine : 1); if (W.grass) W.grass.visible = s.near > .4; fleet.detail(s.near, s.reach, s.sh < 2); traffic?.buses.detail(s.sh < 2); pace ??= { s }; pace.s = s; carShadow(); renderer.shadowMap.needsUpdate = true; resize(); }
 const gearName = () => (car.reverse ? 'R' : Math.abs(car.speed) < .3 && car.thr < .05 ? 'N' : car.S.ev ? 'D' : car.gear);
 const TM = new THREE.Matrix4(), TS = new V3();
 function place() {

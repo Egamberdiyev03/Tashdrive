@@ -310,12 +310,12 @@ export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, 
 
   /* ---------- show, hide, forget ---------- */
   // building the shapes takes a frame and every material after it one more, so none can be felt while driving
-  const show = (l, now) => { if (!l.k) { l.k = new Kit(l.x, l.z); l.build(l.k); l.k.G = new THREE.Group(); l.k.it = l.k.parts(l.k.G); scene.add(l.k.G); if (!now) return; } let r; do r = l.k.it.next(); while (now && !r.done); if (!r.done) return; l.g = l.k.G; l.k = null; l.c = undefined; }, hide = l => { scene.remove(l.g); l.g.traverse(o => o.geometry?.dispose()); l.g = null; };
+  const show = (l, now) => { if (!l.k) { l.k = new Kit(l.x, l.z); l.build(l.k); l.k.G = new THREE.Group(); l.k.it = l.k.parts(l.k.G); scene.add(l.k.G); if (!now) return; } let r; do r = l.k.it.next(); while (now && !r.done); if (!r.done) return; l.g = l.k.G; l.k = null; l.c = undefined; }, hide = l => { const g = l.g ?? l.k.G; scene.remove(g); g.traverse(o => o.geometry?.dispose()); l.g = l.k = null; }; // also when it was still arriving
   const shR = Q.reach * 1.7 + 40;
   return {
     make(l) { const k = new Kit(l.x, l.z); l.build(k); return k.done(); }, list, hides: (x, z) => list.some(l => l.cut.some(({ q, b }) => x > b[0] - 1 && x < b[2] + 1 && z > b[1] - 1 && z < b[3] + 1 && inside(q, x, z))),
     clear(x, z) { return !taken.has(Math.floor(x / 4) * 20011 + Math.floor(z / 4)) && !this.hides(x, z); },
     covers(r) { let sx = 0, sz = 0; for (const p of r) { sx += p[0]; sz += p[1]; } return this.hides(sx / r.length, sz / r.length) || mid(r).every(isFinite) && this.hides(...mid(r)); },
-    update(x, z, all) { let done = 0; for (const l of list) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (!l.g && d < l.reach && (all || !done)) { show(l, all); done++; } else if (l.g && d > l.reach + 150) hide(l); if (l.g) { const c = d < shR; if (c !== l.c) { l.c = c; l.g.traverse(o => { if (o.isMesh) o.castShadow = c && !o.material.transparent; }); } } } return done; },
+    update(x, z, all) { let done = 0; for (const l of list) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (!l.g && d < l.reach && (all || !done)) { show(l, all); done++; } else if ((l.g || l.k) && d > l.reach + 150) hide(l); if (l.g) { const c = d < shR; if (c !== l.c) { l.c = c; l.g.traverse(o => { if (o.isMesh) o.castShadow = c && !o.material.transparent; }); } } } return done; },
   };
 }
