@@ -26,6 +26,9 @@ try {
   const d = await join('abcdefgh'); d.ws.send('x'.repeat(9000)); await until(() => d.closed === 4002, 'too long a message');
   const f = await join('abcdefgh'); for (let i = 0; i < 200; i++) f.ws.send('{}'); await until(() => f.closed === 4002, 'too many messages');
   const crowd = []; for (let i = 0; i < 9; i++) crowd.push(await join('crowdedd')); const last = await join('crowdedd'); await until(() => last.closed === 4001, 'a full room');
+  const men = (id, origin = `http://${host}`) => fetch(`http://${host}/hisob/men`, { method: 'POST', body: id, headers: { Origin: origin } }).then(r => r.status);
+  assert.equal(await men('a'.repeat(16)), 204); assert.equal(await men('a'.repeat(16), 'https://example.com'), 403); assert.equal(await men('../x'), 400);
+  for (const kalit of ['', 'xato']) assert.equal((await fetch(`http://${host}/hisob/soni`, { headers: { 'X-Kalit': kalit } })).status, 403, 'the numbers are for the owner only');
   console.log('Hammasi o‘tdi');
 } finally { open.forEach(s => s.close()); try { process.kill(-dev.pid); } catch {} }
 process.exit(0);

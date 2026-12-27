@@ -3,7 +3,7 @@
   "name": "tashdrive",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/xona/*"] },
-  "durable_objects": { "bindings": [{ "name": "XONA", "class_name": "Xona" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Xona"] }]
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/xona/*", "/hisob/*"] },
+  "durable_objects": { "bindings": [{ "name": "XONA", "class_name": "Xona" }, { "name": "HISOB", "class_name": "Hisob" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Xona"] }, { "tag": "v2", "new_sqlite_classes": ["Hisob"] }]
 }

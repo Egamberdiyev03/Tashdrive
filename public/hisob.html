@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>TashDrive: hisob</title>
+<style>
+:root{color-scheme:light;--page:#f3f6fa;--card:#fff;--ink:#191919;--soft:#5d6570;--line:#e3e7ec;--bar:#257de0;--brand:#0b4ea2}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101214;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#2e3135;--bar:#338ced;--brand:#8fc0ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}h1{margin:0 0 14px;font-size:22px;color:var(--brand)}h2{margin:0 0 2px;font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tiles div,section{background:var(--card);border-radius:12px;padding:14px}
+.tiles span{display:block;font-size:14px;color:var(--soft)}.tiles b{display:block;font-size:32px;line-height:1.2}
+section{margin-top:10px}#info{min-height:23px;margin:0 0 6px;color:var(--soft);font-size:14px}svg{display:block;width:100%;height:auto;touch-action:pan-y}
+svg text{font-size:12px;fill:var(--soft)}.grid{stroke:var(--line)}.bar{fill:var(--bar)}.hit{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}.dim .bar{opacity:.45}.dim .bar.on{opacity:1}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:8px 0;border-top:1px solid var(--line);text-align:right;font-size:15px}th{border:0;color:var(--soft);font-weight:400;font-size:14px}th:first-child,td:first-child{text-align:left}
+#note{margin:14px 2px 0;color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>TashDrive: kirganlar</h1>
+<div id="all" hidden>
+<div class="tiles"><div><span>Hozir</span><b id="now"></b></div><div><span>Bugun</span><b id="today"></b></div><div><span>Jami odam</span><b id="total"></b></div></div>
+<section><h2>Har kuni nechta kishi kirgan</h2><p id="info"></p><div id="chart"></div></section>
+<section><table><thead><tr><th>Kun</th><th>Kirgan</th><th>Yangi</th><th>Oʻrtacha vaqt</th></tr></thead><tbody></tbody></table></section>
+</div>
+<p id="note">Yuklanmoqda</p>
+</main>
+<script type="module">
+const $ = s => document.querySelector(s), KEEP = 'td-kalit', M = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'], DAYS = 30;
+let key = decodeURIComponent(location.hash.slice(1)); try { if (key) localStorage.setItem(KEEP, key); else key = localStorage.getItem(KEEP) ?? ''; } catch {}
+const name = d => +d.slice(8) + '-' + M[d.slice(5, 7) - 1], mean = k => { const m = k.odam ? k.sek / k.odam / 60 : 0; return m && m < 1 ? '1 daqiqadan kam' : Math.round(m) + ' daqiqa'; };
+const before = (d, n) => new Date(Date.parse(d) - n * 864e5).toISOString().slice(0, 10);
+let picked = '';
+function chart(all) {
+  const by = new Map(all.map(k => [k.day, k])), last = all.at(-1).day, L = Array.from({ length: DAYS }, (_, i) => { const day = before(last, DAYS - 1 - i); return by.get(day) ?? { day, odam: 0, yangi: 0, sek: 0 }; });
+  const W = Math.min(660, $('#chart').clientWidth || 320), H = 190, l = 34, b = 22, t = 10, top = Math.max(...L.map(k => k.odam), 4), e = 10 ** Math.floor(Math.log10(top / 4)), step = Math.max(1, [1, 2, 5, 10].map(q => q * e).find(q => q * 4 >= top)), max = step * Math.ceil(top / step), y = v => t + (H - b - t) * (1 - v / max), w = (W - l) / DAYS, bw = Math.min(24, w - 2);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Oxirgi ${DAYS} kunda kirganlar soni, raqamlari pastdagi jadvalda">`;
+  for (let v = 0; v <= max; v += step) s += `<line class="grid" x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  L.forEach((k, i) => {
+    const x = l + i * w + (w - bw) / 2, h = y(0) - y(k.odam), r = Math.min(4, bw / 2, h);
+    if (h) s += `<path class="bar" data-i="${i}" d="M${x} ${y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`;
+    if ((DAYS - 1 - i) % 7 === 0) s += `<text x="${i === DAYS - 1 ? W : l + (i + .5) * w}" y="${H - 6}" text-anchor="${i === DAYS - 1 ? 'end' : 'middle'}">${name(k.day)}</text>`;
+    s += `<rect class="hit" data-i="${i}" x="${l + i * w}" y="0" width="${w}" height="${H}"/>`;
+  });
+  $('#chart').innerHTML = s + '</svg>'; const svg = $('#chart svg');
+  const show = i => { const k = L[i]; picked = k?.day ?? ''; svg.classList.toggle('dim', !!k); svg.querySelectorAll('.bar').forEach(q => q.classList.toggle('on', +q.dataset.i === i)); $('#info').textContent = k ? `${name(k.day)}: ${k.odam} kishi, shundan ${k.yangi} tasi yangi` : 'Kunni koʻrish uchun ustunga bosing'; };
+  svg.onpointermove = svg.onpointerdown = ev => { const i = ev.target.dataset?.i; if (i) show(+i); }; svg.onpointerleave = ev => { if (ev.pointerType === 'mouse') show(-1); }; show(picked ? L.findIndex(k => k.day === picked) : -1);
+}
+let data = null;
+async function load() {
+  if (document.visibilityState !== 'visible') return;
+  if (!key) { $('#note').textContent = 'Bu sahifa faqat oʻyin egasi uchun. Uni sizga yuborilgan toʻliq havola orqali oching.'; return; }
+  try {
+    const r = await fetch('/hisob/soni', { headers: { 'X-Kalit': key }, cache: 'no-store' }); if (r.status === 403) { $('#all').hidden = true; $('#note').textContent = 'Havoladagi kalit toʻgʻri kelmadi. Sizga yuborilgan toʻliq havolani oching.'; return; }
+    if (!r.ok) throw 0; data = await r.json(); const t = data.kunlar.at(-1); $('#all').hidden = false; $('#now').textContent = data.hozir; $('#today').textContent = t.odam; $('#total').textContent = data.jami; chart(data.kunlar);
+    const T = $('tbody'); T.textContent = ''; for (const k of [...data.kunlar].reverse().slice(0, DAYS)) { const e = document.createElement('tr'); for (const v of [name(k.day), k.odam, k.yangi, mean(k)]) { const c = document.createElement('td'); c.textContent = v; e.append(c); } T.append(e); }
+    $('#note').textContent = `Soat ${new Date().toTimeString().slice(0, 5)} holati, har yarim daqiqada yangilanadi. Bitta telefon yoki brauzer bitta kishi deb sanaladi.`;
+  } catch { $('#note').textContent = 'Raqamlar yuklanmadi. Internetni tekshiring, sahifa oʻzi qayta urinadi.'; }
+}
+load(); setInterval(load, 30e3); document.addEventListener('visibilitychange', load); addEventListener('resize', () => { if (data) chart(data.kunlar); });
+</script>
+</body>
+</html>

@@ -78,6 +78,11 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `data/city.py` dagi `halves()`: ikki bir tomonlama chiziq bilan chizilgan ko'chalarda yo'nalishlar ustma-ust tushmasligi uchun ichki polosani toraytiradi (tashqi chet o'zgarmaydi). Uni o'zgartirgandan keyin `tiles` (avval `data/city_out` bo'shatiladi), `index`, `signals.py`, `divide.py`, `races.py` qayta ishga tushiriladi.
 - `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
 
+### Kirganlar hisobi
+
+- `public/js/hisob.js` brauzerda saqlangan tasodifiy raqamni `/hisob/men` ga yuboradi: ochilganda, har 2 daqiqada va yopilganda. Ism ham, IP manzil ham saqlanmaydi. `navigator.webdriver` (sinov brauzerlari) sanalmaydi.
+- `src/worker.js` dagi `Hisob` kunlik sonlarni saqlaydi (kun Toshkent vaqti bilan). Raqamlar `/hisob` sahifasida, faqat egasining kaliti bilan (`/hisob#kalit`) ochiladi. Repoda kalitning SHA-256 xeshi turadi, xolos (`KEY_HASH`).
+
 ## Litsenziyalar
 
 - Xarita: © OpenStreetMap ishtirokchilari, Overture Maps, [ODbL](https://opendatacommons.org/licenses/odbl/). `public/city.json` va `public/city/` shu ma'lumotdan olingan va o'sha ODbL shartlarida tarqatiladi.
