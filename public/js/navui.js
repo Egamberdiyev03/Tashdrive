@@ -1,6 +1,6 @@
 // The navigator and the taxi on the screen: what to do next, the passenger's strip, and the bill at the end.
 // nav.js and taxi.js know the way and the passengers; this file only shows their state and passes the buttons on.
-import { tr, num, dist, onLang } from './i18n.js';
+import { tr, dist, onLang } from './i18n.js';
 const $ = s => document.querySelector(s);
 const HEAD = { // arrow for each manoeuvre, in a 24 by 24 box
   straight: 'M12 21V4M6 10l6-6.500 6 6.500', left: 'M18 21v-8a3 3 0 0 0-3-3H4M10 4 4 10l6 6', right: 'M6 21v-8a3 3 0 0 1 3-3h11M14 4l6 6-6 6',
@@ -14,9 +14,9 @@ export const mins = s => { const m = Math.max(1, Math.round(s / 60)); return m <
 const near = m => dist(m < 100 ? m : m < 995 ? Math.round(m / 50) * 50 : m);
 
 export function navUI({ nav, taxi }) {
-  let said = '', since = 0; const seen = new Map(), B = document.body.classList;
+  let said = '', since = 0, shut = ''; const seen = new Map(), B = document.body.classList;
   const set = (el, k, v) => { let o = seen.get(el); if (!o) seen.set(el, o = {}); if (o[k] === v) return; o[k] = v; if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.setAttribute(k, v); }; // four times a second, so only what has changed
-  const G = $('#guide'), arrow = $('#gturn path'), then = $('#gthen'), T = $('#trip'), R = $('#tres');
+  const G = $('#guide'), arrow = $('#gturn path'), then = $('#gthen'), T = $('#trip'), R = $('#tres'), C = $('#tcard');
   const work = () => taxi && taxi.state !== 'off';
   const drawNav = () => {
     const s = nav.state, on = s !== 'off'; B.toggle('guiding', on); set(G, 'hidden', !on); if (!on) return;
@@ -26,26 +26,28 @@ export function navUI({ nav, taxi }) {
     set($('#gstreet'), 'text', s === 'done' && nav.walk && !work() ? tr('Yana {km} piyoda', { km: dist(nav.walk) }) : go ? (t.k === 'arrive' ? nav.name || tr('Manzil') : t.street || tr(SAY[k])) : nav.name || '');
     set($('#gturn'), 'aria-label', go ? tr(SAY[k]) : '');
     const n = nav.next, soon = go && n && t.k !== 'arrive' && n.k !== 'straight' && HEAD[n.k] && n.d - t.d < 120; set(then, 'hidden', !soon); if (soon) set(then.querySelector('path'), 'd', HEAD[n.k]);
-    set($('#gleft'), 'hidden', !go); if (go) { set($('#geta'), 'text', mins(nav.eta)); set($('#gkm'), 'text', dist(nav.left)); }
+    set($('#gleft'), 'hidden', !go || t.d < 8 && k !== 'arrive'); if (go) { set($('#geta'), 'text', mins(nav.eta)); set($('#gkm'), 'text', dist(nav.left)); }
     set($('#gstop'), 'hidden', work());
   };
   const drawTaxi = () => {
-    const s = taxi.state, on = s !== 'off', paid = s === 'paid'; B.toggle('taxi', on); set(T, 'hidden', !on || paid); set(R, 'hidden', !paid); if (!on) return;
+    const s = taxi.state, on = s !== 'off', paid = s === 'paid'; B.toggle('taxi', on); set(T, 'hidden', !on || paid); set(R, 'hidden', !paid); if (!on || paid) set(C, 'hidden', true); if (!on) { said = shut = ''; return; }
     if (paid) {
       const n = Math.round(taxi.stars); set($('#tres h2'), 'text', sum(taxi.fare + (taxi.tip || 0))); set($('#tstars'), 'text', '★'.repeat(n) + '☆'.repeat(5 - n)); set($('#tstars'), 'aria-label', tr('Baho: {n}', { n }));
       set($('#tres p'), 'text', taxi.note || `${taxi.name}: ${taxi.dest}`);
       const rows = [['Yo‘l haqi', sum(taxi.fare)], ['Choychaqa', taxi.tip ? sum(taxi.tip) : ''], ['Yo‘lda', taxi.time ? mins(taxi.time) : ''], ['Jami safarlar', String(taxi.trips ?? '')], ['Jami topildi', taxi.total ? sum(taxi.total) : '']];
       rows.forEach(([k, v], i) => { const r = $('#tbill').children[i]; set(r, 'hidden', !v); set(r.firstChild, 'text', tr(k)); set(r.lastChild, 'text', v); }); return;
     }
-    const name = taxi.name, wait = s === 'find', now = performance.now(); if (taxi.note !== said) { said = taxi.note; since = now; }
-    const note = !wait && (s !== 'pick' || now - since < 4500) ? taxi.note : '', who = wait ? '' : tr({ pick: '{name} sizni kutyapti', board: '{name} o‘tiryapti', ride: '{name} mashinada', leave: '{name} tushyapti' }[s] ?? '{name}', { name }); // at the kerb the words soon make room for the fare
-    set($('#tname'), 'text', wait ? tr('Yo‘lovchi qidirilmoqda') : note || (s === 'ride' && taxi.dest) || who); set($('#tname'), 'data-note', note ? '1' : '0');
-    set($('#tdest'), 'text', wait || note || s === 'ride' ? who : s === 'pick' ? [taxi.fare && sum(taxi.fare), taxi.km && dist(taxi.km * 1000)].filter(Boolean).join(' · ') : taxi.dest || '');
-    set($('#tfare'), 'text', s === 'pick' || wait || !taxi.fare ? '' : sum(taxi.fare)); set($('#trate'), 'text', s === 'ride' && taxi.stars ? '★ ' + num(taxi.stars) : '');
-    set($('#tskip'), 'hidden', s !== 'pick');
+    // the words stand beside the button for a few seconds; the cross takes them away for the rest of this stage and leaves the work going
+    const name = taxi.name, who = s === 'find' ? tr('Yo‘lovchi qidirilmoqda') : tr({ pick: '{name} sizni kutyapti', board: '{name} o‘tiryapti', ride: '{name} mashinada', leave: '{name} tushyapti' }[s] ?? '{name}', { name }), id = s + name, say = taxi.note || who, now = performance.now();
+    if (shut !== id) shut = ''; if (id + say !== said) { said = id + say; since = now; } const show = !shut && now - since < 5000; set($('#tsay'), 'hidden', !show); set($('#thide'), 'hidden', !show); if (show) set($('#tsay'), 'text', say);
+    if (C.hidden) return; set($('#tcard h2'), 'text', who); set($('#tcard p'), 'text', taxi.note === who ? '' : taxi.note || '');
+    [taxi.dest && (s === 'ride' || s === 'leave') ? taxi.dest : '', taxi.fare && s !== 'find' ? sum(taxi.fare) : '', taxi.km && s !== 'find' ? dist(taxi.km * 1000) : ''].forEach((v, i) => { const r = $('#tcard dl').children[i]; set(r, 'hidden', !v); set(r.lastElementChild, 'text', v); }); set($('#tcard .yes'), 'hidden', s !== 'pick');
   };
   $('#gstop').onclick = () => nav.stop();
-  if (taxi) { $('#taxi').onclick = () => taxi.start(); $('#tquit').onclick = $('#tres .no').onclick = () => taxi.stop(); $('#tskip').onclick = $('#tres .yes').onclick = () => taxi.skip(); }
+  if (taxi) { $('#taxi').onclick = () => taxi.start(); const card = v => { set(C, 'hidden', !v); drawTaxi(); };
+    $('#tcab').onclick = () => card(C.hidden); $('#tcard .shut').onclick = () => card(false); $('#thide').onclick = () => { shut = taxi.state + taxi.name; drawTaxi(); };
+    $('#tres .no').onclick = () => taxi.stop(); $('#tres .yes').onclick = () => taxi.skip(); $('#tcard .no').onclick = () => { card(false); taxi.stop(); }; $('#tcard .yes').onclick = () => { card(false); taxi.skip(); };
+  }
   else $('#taxi').hidden = true; // no passengers could be loaded
   for (let i = 0; i < 5; i++) { const d = document.createElement('div'); d.append(document.createElement('dt'), document.createElement('dd')); $('#tbill').append(d); }
   const draw = () => { drawNav(); if (taxi) drawTaxi(); };

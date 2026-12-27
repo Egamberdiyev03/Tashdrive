@@ -57,6 +57,7 @@ const D = {
   'Yo‘nalishdan chiqdingiz. «Yo‘lga» tugmasi qaytaradi': ['Вы сбились с маршрута. Вернёт кнопка «Сброс»', 'You left the route. The “Reset” button takes you back'], 'Poyga paytida mashinadan tushib bo‘lmaydi': ['Во время гонки из машины не выйти', 'You cannot get out during a race'],
   'Chambarak': ['Колесо', 'Wheel'], 'Tugmalar': ['Кнопки', 'Buttons'], 'Burilish': ['Поворот', 'Turning'], 'Rul tugmalari': ['Кнопки руля', 'Steering buttons'],
   /* navigator and taxi */
+  'Yozuvni yopish': ['Скрыть надпись', 'Hide the message'], 'Boshqa yo‘lovchi': ['Другой пассажир', 'Another passenger'], 'Taksidan chiqish': ['Выйти из такси', 'Leave taxi mode'], 'Masofa': ['Расстояние', 'Distance'],
   'Yana {km} piyoda': ['Ещё {km} пешком', '{km} more on foot'], 'Mashina yo‘li shu yerda tugaydi. {name}: yana {km} piyoda': ['Дорога для машин кончается здесь. {name}: ещё {km} пешком', 'The road for cars ends here. {name}: {km} more on foot'],
   'Tanlangan joy': ['Выбранное место', 'Chosen place'],
   'Sizdan {km} uzoqda': ['{km} от вас', '{km} from you'],
@@ -83,8 +84,6 @@ const D = {
   '{name} o‘tiryapti': ['{name} садится в машину', '{name} is getting in'],
   '{name} mashinada': ['{name} в машине', '{name} is on board'],
   '{name} tushyapti': ['{name} выходит', '{name} is getting out'],
-  'Boshqasi': ['Другой', 'Another'],
-  'Taksini tugatish': ['Закончить такси', 'Stop the taxi'],
   'Safar natijasi': ['Итог поездки', 'Trip result'],
   'Baho: {n}': ['Оценка: {n}', 'Rating: {n}'],
   'Yo‘l haqi': ['За поездку', 'Fare'],
