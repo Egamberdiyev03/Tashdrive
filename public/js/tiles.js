@@ -5,7 +5,7 @@ export const T = 500, G = .05;
 const STRIDE = [2, 1, 1, 1, 1, 1, 1, 1, 4, 4, 2, 2, 5, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 1, 2, 1, 2, 1, 2, 1, 2, 7, 2];
 
 const CY = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '’', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o‘', қ: 'q', ғ: 'g‘', ҳ: 'h' };
-const latin = s => s.replace(/[а-яёўқғҳ]/gi, c => { const l = c.toLowerCase(), q = CY[l] ?? c; return l === c ? q : q.charAt(0).toUpperCase() + q.slice(1); }); // some streets are mapped in Cyrillic
+export const latin = s => s.replace(/[а-яёўқғҳ]/gi, c => { const l = c.toLowerCase(), q = CY[l] ?? c; return l === c ? q : q.charAt(0).toUpperCase() + q.slice(1); }); // some streets are mapped in Cyrillic
 
 export function decode(b64, ix, iy) {
   const b = inflateSync(fromB64(b64)); let p = 0;

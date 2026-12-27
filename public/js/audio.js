@@ -26,7 +26,7 @@ export class Sound {
     set(this.sq[0].gain, m * s * .5); set(this.sq2[0].gain, m * s * .28); set(this.sq[1].frequency, 780 + v * 9); set(this.wind[0].gain, m * Math.min(.5, v * v / 5200)); set(this.wind[1].frequency, 300 + v * 14);
     set(this.road[0].gain, m * Math.min(.5, v / 60 + (car.wheels.some(w => !w.road) ? v / 25 : 0)));
   }
-  beep(hz) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = hz; g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + (hz > 700 ? .7 : .22)); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .75); }
+  beep(hz, loud = .09) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = hz; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + (hz > 700 ? .7 : .22)); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .75); }
   tick(up) { const c = this.c; if (!c) return; const t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; b.type = 'bandpass'; b.frequency.value = up ? 2100 : 1500; b.Q.value = 7; g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .035); s.connect(b); b.connect(g); g.connect(this.out); s.start(t, .2, .05); } // the relay of the turn signal
   hit(v) {
     const c = this.c; if (!c || v < .8) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), a = Math.min(1, v / 12); s.buffer = this.nb; f.type = 'lowpass'; f.frequency.value = 350 + a * 1800;
