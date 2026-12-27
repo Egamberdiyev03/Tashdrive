@@ -23,7 +23,7 @@ export function navUI({ nav, taxi }) {
     const t = nav.turn, go = s === 'go' && t, k = go ? (HEAD[t.k] ? t.k : 'straight') : s === 'done' ? 'arrive' : s === 'none' ? 'none' : s === 'go' ? 'straight' : 'wait';
     set(G, 'data-s', s); set(arrow, 'd', HEAD[k]);
     set($('#gdist'), 'text', go ? (t.d < 8 && k !== 'arrive' ? tr(SAY[k]) : near(t.d)) : tr({ find: 'Yo‘l qidirilmoqda', back: 'Yangi yo‘l qidirilmoqda', done: 'Yetib keldingiz', none: 'Bu yerga yo‘l topilmadi' }[s] ?? 'To‘g‘ri yuring'));
-    set($('#gstreet'), 'text', go ? (t.k === 'arrive' ? nav.name || tr('Manzil') : t.street || tr(SAY[k])) : nav.name || '');
+    set($('#gstreet'), 'text', s === 'done' && nav.walk && !work() ? tr('Yana {km} piyoda', { km: dist(nav.walk) }) : go ? (t.k === 'arrive' ? nav.name || tr('Manzil') : t.street || tr(SAY[k])) : nav.name || '');
     set($('#gturn'), 'aria-label', go ? tr(SAY[k]) : '');
     const n = nav.next, soon = go && n && t.k !== 'arrive' && n.k !== 'straight' && HEAD[n.k] && n.d - t.d < 120; set(then, 'hidden', !soon); if (soon) set(then.querySelector('path'), 'd', HEAD[n.k]);
     set($('#gleft'), 'hidden', !go); if (go) { set($('#geta'), 'text', mins(nav.eta)); set($('#gkm'), 'text', dist(nav.left)); }

@@ -79,7 +79,7 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `python3 data/landmarks2.py` konturlarni `public/landmarks.json` ga qo'shadi, `python3 data/statue.py` haykalni `public/statue.json` ga yasaydi.
 
 ### Navigator va taksi (2026-12-27)
-- `data/nav.py` -> `public/nav.json`: butun shahar ko'cha grafi (trunk ... living_street, xizmat yo'llarisiz), bir tomonlama yo'llar hisobga olingan, faqat bir-biriga yetib boriladigan qismi. `city.py` o'zgarsa qayta ishga tushiriladi (taxminan 30 soniya).
+- `data/nav.py` -> `public/nav.json`: butun shahar ko'cha grafi (trunk ... living_street, xizmat yo'llaridan faqat uzoqdagi manzil eshigigacha olib boradiganlari, 5-sinf), bir tomonlama yo'llar hisobga olingan, faqat bir-biriga yetib boriladigan qismi. `city.py` o'zgarsa qayta ishga tushiriladi (taxminan 30 soniya).
 - `public/js/route.js`: `Streets` (grafni ochish, A* qidiruv) va `lay` (yo'lni o'ng tomondagi silliq chiziqqa va burilishlarga aylantirish). `public/js/nav.js`: `nav.to(x, z, nom)`, `nav.stop()`, holat `off|find|go|back|done|none`, `left`, `eta`, `turn`, `next`, `line`, `onchange`.
 - `public/js/taxi.js`: `taxi.start()`, `skip()`, `stop()`, holat `off|find|pick|board|ride|leave|paid`. Haq: 5000 so'm va har km ga 2300 so'm, kamida 8000. Yulduz haydash ravonligi va vaqtga bog'liq, jami pul `store` dagi `taxi` da.
 - Qidiruvdagi "Yo'nalish" `public/js/main.js` dagi `guide` ni chaqiradi; poyga boshlansa navigator va taksi to'xtaydi.

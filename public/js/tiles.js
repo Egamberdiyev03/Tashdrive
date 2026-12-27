@@ -5,7 +5,14 @@ export const T = 500, G = .05;
 const STRIDE = [2, 1, 1, 1, 1, 1, 1, 1, 4, 4, 2, 2, 5, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 1, 2, 1, 2, 1, 2, 1, 2, 7, 2];
 
 const CY = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '’', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o‘', қ: 'q', ғ: 'g‘', ҳ: 'h' };
-export const latin = s => s.replace(/[а-яёўқғҳ]/gi, c => { const l = c.toLowerCase(), q = CY[l] ?? c; return l === c ? q : q.charAt(0).toUpperCase() + q.slice(1); }); // some streets are mapped in Cyrillic
+const roman = s => s.replace(/[а-яёўқғҳ]/gi, c => { const l = c.toLowerCase(), q = CY[l] ?? c; return l === c ? q : q.charAt(0).toUpperCase() + q.slice(1); }); // some streets are mapped in Cyrillic
+const KIND = [[/^(ulits?[aiy]|ulis[aiy]|street|st\.?)$/i, 'ko‘chasi'], [/^(proezd|proyezd)$/i, 'o‘tish'], [/^tupik$/i, 'berk'], [/^(pereulok|proulok)$/i, 'tor'], [/^(prospekt|avenue)$/i, 'shoh ko‘chasi'], [/^(shosse|road)$/i, 'yo‘li']];
+/** A street name in Uzbek spelling and order, whatever language it was mapped in: улица Навои, Tomaris Street, 2-й проезд Мустакиллик */
+export function latin(s) {
+  s = roman(s).replace(/\u200b/g, '').replace(/\bko[`'´ʻʼ‘’]?cha/gi, m => m[0] + 'o‘cha').replace(/(\S*ko‘chasi)(?=[A-Z]).*$/, '$1').trim(); const w = s.split(/\s+/), i = w.findIndex(q => KIND.some(([r]) => r.test(q))); if (i < 0) return s;
+  const k = KIND.find(([r]) => r.test(w[i]))[1]; w.splice(i, 1); if (!w.length) return s; if (k.includes('ko‘cha') || k === 'yo‘li') return w.some(q => /^ko‘cha/i.test(q)) ? w.join(' ') : w.join(' ') + ' ' + k;
+  const n = w.findIndex(q => /^\d+(-(y|ya|chi|i))?$/i.test(q)), d = n < 0 ? '' : parseInt(w.splice(n, 1)[0]) + '-'; return (w.join(' ') + ' ' + d + k).trim();
+}
 
 export function decode(b64, ix, iy) {
   const b = inflateSync(fromB64(b64)); let p = 0;

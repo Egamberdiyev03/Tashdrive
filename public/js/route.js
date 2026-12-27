@@ -1,7 +1,7 @@
 // The street graph of the whole city and the quickest way through it. nav.json comes from data/nav.py. World metres: x east, z south.
 import { inflateSync } from 'three/addons/libs/fflate.module.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), bend = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-const PACE = [15, 12, 10.5, 7.5, 4.5], TOP = 15, G = 250; // metres a second on each class of street, lights and traffic counted in; side of the search grid
+const PACE = [15, 12, 10.5, 7.5, 4.5, 3], TOP = 15, G = 250; // metres a second on each class of street, lights and traffic counted in; side of the search grid
 
 export class Streets {
   /** b: the packed file, latin: spelling of the names */

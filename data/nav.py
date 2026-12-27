@@ -2,8 +2,39 @@
 head: names as JSON, then per edge: a and b (steps from the last one), class, one-way, width dm, name, points (0.5 m steps); x east, y north"""
 import base64,sys,json,zlib,collections,math;sys.path.insert(0,'data')
 import city;from shapely.geometry import LineString
-city.setup();P=city.P;C=dict(trunk=0,primary=0,secondary=1,tertiary=2,residential=3,unclassified=3,living_street=4)
-E=[dict(g=e['g'],a=e['a'],b=e['b'],c=C[e['c']],o=e['ow'],w=round(e['w']*10),n=e['n'],l=int(e['link'])) for e in P['E'] if e['c'] in C]
+city.setup();P=city.P;C=dict(trunk=0,primary=0,secondary=1,tertiary=2,residential=3,unclassified=3,living_street=4,service=5)
+E=[dict(g=e['g'],a=e['a'],b=e['b'],c=C[e['c']],o=e['ow'],w=round(e['w']*10),n=e['n'],l=int(e['link'])) for e in P['E'] if e['c'] in C and e['c']!='service']
+# drives and yards (class 5) only where a place would otherwise be far from the last street: the shortest way in from the net
+import heapq;from shapely.geometry import Point;from shapely.strtree import STRtree
+BT=STRtree(P['bg']);V=[e for e in P['E'] if e['c']=='service' and not any(P['bg'][i].intersection(e['g']).length>.5 for i in BT.query(e['g'],'intersects'))];net={e[k] for e in E for k in('a','b')};TE=STRtree([e['g'] for e in E]);TV=STRtree([e['g'] for e in V]);J=json.load(open('site/places.json'));D=[]
+for p in J['p']:q=p[5] if len(p)>5 else None;D.append((p[0],q[0]+math.cos(q[2])*9,q[1]+math.sin(q[2])*9) if q else (p[0],p[2],p[3]))
+D+=[tuple(p[:3]) for p in json.load(open('site/city.json'))['places']]+[(s[0],s[1],s[2]) for m in J['m'] for s in m['s']]
+nb=collections.defaultdict(list)
+for i,e in enumerate(V):nb[e['a']].append((e['b'],i));nb[e['b']].append((e['a'],i))
+use=set();far=[]
+for n,x,y in D:
+    p=Point(x,y);d=p.distance(E[TE.nearest(p)]['g']);best=None
+    if d<25:continue
+    for i in TV.query(p.buffer(d*.75)): # from each end of each drive nearby to the net, on foot distance counted three times over
+        e=V[i];w=p.distance(e['g'])
+        if w<d*.75 and (best is None or w<best[0]-15):
+            q=[(0,k,k) for k in(e['a'],e['b'])];seen={};got=None;heapq.heapify(q)
+            while q:
+                c,k,f=heapq.heappop(q)
+                if k in seen:continue
+                seen[k]=f
+                if k in net:got=k;break
+                if c>2500:break
+                for m,j in nb[k]:
+                    if m not in seen:heapq.heappush(q,(c+V[j]['g'].length,m,(k,j)))
+            if got is None:continue
+            path={i};k=got
+            while isinstance(seen[k],tuple):path.add(seen[k][1]);k=seen[k][0]
+            best=(w,path)
+    if best:use|=best[1]
+    far.append((n,round(d),round(best[0]) if best else None))
+print('drives',len(use),'places far from a street',len(far),'still over 60 m',[f for f in far if (f[2] if f[2] is not None else f[1])>60])
+E+=[dict(g=V[i]['g'],a=V[i]['a'],b=V[i]['b'],c=5,o=0,w=round(V[i]['w']*10),n=V[i]['n'],l=0) for i in use]
 # keep what hangs together: the largest part, following one-way streets there and back
 out=collections.defaultdict(list);inn=collections.defaultdict(list)
 for e in E:

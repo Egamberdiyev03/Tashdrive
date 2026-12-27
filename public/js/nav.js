@@ -10,6 +10,7 @@ export class Nav {
   /** o: { base, scene, who: () => the car or the walker, foot: the walker, say(event), beep(hz) } */
   constructor(o) { Object.assign(this, o); this.state = 'off'; this.name = ''; this.left = this.eta = this.s = 0; this.turn = this.next = null; this.R = null; this.t = this.lost = this.wrong = this.wait = 0; this.said = new Set(); this.strip(); }
   get on() { return this.state !== 'off'; }
+  get walk() { const e = this.R?.P.at(-1), d = e && this.goal ? Math.hypot(e[0] - this.goal.x, e[1] - this.goal.z) : 0; return d > 60 ? d : 0; } // metres left on foot where no street goes up to the place
   load() { return this.loading ??= fetch(this.base + 'nav.json').then(r => { if (!r.ok) throw new Error('nav ' + r.status); return r.json(); }).then(j => (this.S = new Streets(fromB64(j.d), latin))).catch(e => { this.loading = null; throw e; }); }
   /** Lead to a place. Resolves to true when a way has been found. */
   async to(x, z, name = '') { const id = this.id = (this.id ?? 0) + 1; this.goal = { x, z }; this.name = name; this.R = null; this.turn = this.next = null; this.left = this.eta = 0; this.set('find'); try { await this.load(); } catch (e) { console.error(e); if (id === this.id) this.fail(); return false; } if (id !== this.id) return false; const r = this.seek(1e9); return r && id === this.id; }
@@ -51,7 +52,7 @@ export class Nav {
     for (let i = 0; i < N; i++) { const s = Math.min(this.R.L, s0 + i * AHEAD), q = this.at(s), fade = clamp((s - this.s - 1) / 7, 0, 1) * clamp((N - 2 - i) / 22, 0, 1); for (const e of [0, 1]) { const l = e ? 1.35 : -1.35; p.setXYZ(i * 2 + e, q.x - q.dz * l - X, .035, q.z + q.dx * l - Z); u.setXYZ(i * 2 + e, e, s, fade); } } this.band.position.set(X, 0, Z); p.needsUpdate = u.needsUpdate = true;
   }
   sketch(g, car) { // on the round map, in its turned frame: half a pixel to the metre
-    if (!this.R || this.state === 'find') return; const P = this.R.P, i0 = Math.max(0, Math.floor(this.s / STEP)), i1 = Math.min(P.length - 1, i0 + 170); g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = i0; i <= i1; i++) g[i > i0 ? 'lineTo' : 'moveTo']((P[i][0] - car.x) * .5, (P[i][1] - car.z) * .5); for (const [w, c] of [[9, '#0d2a55'], [6, '#3b9dff']]) { g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+    if (!this.R || this.state === 'find') return; const P = this.R.P, i0 = Math.max(0, Math.floor(this.s / STEP)), i1 = Math.min(P.length - 1, i0 + 170); g.lineJoin = g.lineCap = 'round'; g.beginPath(); if (this.d > 14 && this.s < 4) g.moveTo(0, 0); else g.moveTo((P[i0][0] - car.x) * .5, (P[i0][1] - car.z) * .5); /* in a yard: from the car to where the way begins */ for (let i = i0; i <= i1; i++) g.lineTo((P[i][0] - car.x) * .5, (P[i][1] - car.z) * .5); for (const [w, c] of [[9, '#0d2a55'], [6, '#3b9dff']]) { g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
     const e = P.at(-1); if (Math.hypot(e[0] - car.x, e[1] - car.z) < 500) { g.fillStyle = '#ff5a36'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc((e[0] - car.x) * .5, (e[1] - car.z) * .5, 6, 0, 7); g.fill(); g.stroke(); }
   }
 }
