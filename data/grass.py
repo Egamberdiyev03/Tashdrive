@@ -12,4 +12,4 @@ for layer in range(4):
     for _ in range(26000):
         k = .5 + layer * .17 + random.uniform(-.13, .2); dry = random.random() < .06; c = (150, 140, 66) if dry else (random.randint(74, 112), random.randint(118, 152), random.randint(20, 42))
         blade(random.random() * N, random.random() * N, random.random() * 6.283, random.uniform(9, 21), random.choice((2, 3, 3, 4)), tuple(min(255, int(v * k)) for v in c))
-im = im.resize((S, S), Image.LANCZOS); im.save('site/tex/grass.jpg', quality=88)
+im = im.resize((S, S), Image.LANCZOS); im.save('site/tex/grass.webp', quality=82, method=6)

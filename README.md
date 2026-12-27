@@ -84,6 +84,14 @@ Skriptlardagi yo'llar `site/` papkasiga yozadi, bu yerda u `public/`.
 - `public/js/taxi.js`: `taxi.start()`, `skip()`, `stop()`, holat `off|find|pick|board|ride|leave|paid`. Haq: 5000 so'm va har km ga 2300 so'm, kamida 8000. Yulduz haydash ravonligi va vaqtga bog'liq, jami pul `store` dagi `taxi` da.
 - Qidiruvdagi "Yo'nalish" `public/js/main.js` dagi `guide` ni chaqiradi; poyga boshlansa navigator va taksi to'xtaydi.
 
+### Tez ochilish (2026-12-27)
+Birinchi ekranga "past" darajasida 14 MB o'rniga taxminan 5,2 MB keladi (siqilgan holda), qolgani o'yin ochilgandan keyin `public/js/main.js` dagi `later()` orqali.
+- `data/slim.py`: `public/tex/s/`, `public/people/s/` (yarim o'lchamli rasmlar, faqat "past" uchun), `public/cars/far.json` (8 mashinaning eng sodda ko'rinishi) va WebP barglar. `tex`, `people` yoki `cars` o'zgarsa, qayta ishga tushiring.
+- `public/js/early.js`: `early(...)` fayllarni oldindan so'raydi, `get(url)` tayyor javobni oladi. `public/js/world.js` dagi `pictures()` rasmlarni birdan so'raydi, `sharpen()` yo'l rasmini to'liq o'lchamiga almashtiradi.
+- `later()`: haydovchi mashinasining aniq modeli, odamlar, yaqindagi mashinalar (`Fleet.make`), ikkinchi osmon. Odamlar kelguncha taksi yo'lovchi qidirib turadi. Xato bo'lsa qayta so'raydi.
+- `public/js/intro.js` dagi `ALL`: birinchi ekran uchun keladigan baytlar. Hajm o'zgarsa, yangilang.
+- Yangi JS modul qo'shilsa, `index.html` dagi `modulepreload` ro'yxatiga ham qo'shing.
+
 ### Kirganlar hisobi
 
 - `public/js/hisob.js` brauzerda saqlangan tasodifiy raqamni `/hisob/men` ga yuboradi: ochilganda, har 2 daqiqada va yopilganda. Ism ham, IP manzil ham saqlanmaydi. `navigator.webdriver` (sinov brauzerlari) sanalmaydi.

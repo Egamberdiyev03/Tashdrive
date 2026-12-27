@@ -1,6 +1,7 @@
 // The places rebuilt after photographs: Tashkent City, the television tower and its rotunda, Amir Temur square and museum, the Magic City castle,
 // the Ankhor wheel, IT Park and the ministry beside it. Shapes only: nothing here is taken from a picture. Outlines: data/landmarks2.py, rider: data/statue.py.
 import * as THREE from 'three';
+import { get } from './early.js';
 import { hash, fromB64 } from './mesh.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2, smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -146,7 +147,7 @@ export function places2({ add, Kit, ring, mid, shrink, S, W, Q, F, cv, tex, std,
 
   /* ---------- Amir Temur square: the rider and Hotel Uzbekistan ---------- */
   {
-    let geo; const bronze = std({ color: '#5d6152', metalness: .5, roughness: .5 }); fetch(base + 'statue.json').then(r => r.json()).then(J => { const q = new Int16Array(fromB64(J.p).buffer), p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q[i] / 500; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(fromB64(J.i).buffer), 1)); g.computeVertexNormals(); g.computeBoundingSphere(); geo = g; for (const h of wait.splice(0)) h(); }).catch(() => { }); const wait = [];
+    let geo; const bronze = std({ color: '#5d6152', metalness: .5, roughness: .5 }); get(base + 'statue.json').then(r => r.json()).then(J => { const q = new Int16Array(fromB64(J.p).buffer), p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q[i] / 500; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(fromB64(J.i).buffer), 1)); g.computeVertexNormals(); g.computeBoundingSphere(); geo = g; for (const h of wait.splice(0)) h(); }).catch(() => { }); const wait = [];
     bronze.onBeforeCompile = s => { s.uniforms.uNt = night; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNt;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.34,.2,.07)*uNt*(.55+.45*max(0.,-normal.y+.4));'); }; // gold in the floodlights after dark
     take(0, 0, 17); add(0, 0, 14, 900, k => {
       const f = k.at(0, 0, Math.PI - .3), R1 = [.42, .17, .13], R2 = [.5, .22, .17]; for (const [R, y, c] of [[17.5, .1, [.64, .6, .57]], [16, .22, [.7, .66, .62]]]) k.slab(circle(0, 0, R, 48), 0, y, c); k.lathe(0, 0, [[14.5, .2], [12, .42], [6, .7]], 40, 'trim', [.2, .28, .08]); k.slab(box4(f, 0, 0, 7.2, 12.6), 0, .95, [.55, .5, .48]);

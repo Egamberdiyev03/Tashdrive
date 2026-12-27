@@ -1,11 +1,12 @@
 // Tashkent's landmarks and the metro: built by hand on outlines from the map (site/landmarks.json), shown when they come into range.
 import * as THREE from 'three';
+import { get } from './early.js';
 import { Mesher, hash } from './mesh.js';
 import { grounded } from './look.js';
 import { materials2, places2 } from './landmarks2.js';
 
 export async function landmarks({ scene, W, Q, std, base, F, TX, lights, night, wall, post }) {
-  const J = await (await fetch(base + 'landmarks.json')).json(), S = J.s, list = [], V3 = THREE.Vector3;
+  const J = await (await get(base + 'landmarks.json')).json(), S = J.s, list = [], V3 = THREE.Vector3;
   const WHITE = [.88, .872, .85], CREAM = [.93, .88, .78], GREY = [.62, .64, .66], DARK = [.2, .22, .24], GRAN = [.46, .44, .43], TURQ = [.13, .5, .58], GOLD = [.86, .66, .26], STEEL = [.78, .81, .84];
   // rings arrive as flat x,y lists with north up; the world runs x east, z south
   const ring = a => { const r = []; for (let i = 0; i < a.length; i += 2) r.push([a[i], -a[i + 1]]); return r; };

@@ -1,5 +1,6 @@
 // Builds the city tile by tile while the car drives: ground, buildings, trees, street furniture, landmarks, plus the lookup structures physics needs.
 import * as THREE from 'three';
+import { get } from './early.js';
 import { tr } from './i18n.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -33,7 +34,18 @@ function macro(mat, amount, scale = 1, mix2 = 0, big = null) { // big: a photo o
 }
 
 // models travel as base64 inside JSON because some hosts serve .glb only as a download
-export const glb = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url.split('/').pop() + ' ' + r.status); return fromB64((await r.json()).glb).buffer; };
+let pics = null;
+/** Pictures of the ground, walls and trees: requested all at once, on the level "past" at half size. */
+export function pictures(base, Q) {
+  if (pics) return pics; pics = {}; const L = new THREE.TextureLoader();
+  for (const n of ['grass', 'road', 'road_n', 'road_m', 'pave', 'pave_n', 'yard', 'yard_n', 'wall', 'wall_n', 'roof', 'detail', 'bark', 'leaf_a', 'leaf_b', 'leaf_c']) {
+    pics[n] = L.loadAsync(`${base}tex/${Q.small && !/bark|leaf/.test(n) ? 's/' : ''}${n}.webp`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!/_n$|_m$|detail/.test(n)) t.colorSpace = THREE.SRGBColorSpace; return t; }); pics[n].catch(() => {});
+  }
+  return pics;
+}
+/** Put the full-size picture in the place of the half-size one. */
+export async function sharpen(base, n) { const t = await pics[n], q = await new THREE.ImageLoader().loadAsync(`${base}tex/${n}.webp`); t.dispose(); t.image = q; t.needsUpdate = true; }
+export const glb = async url => { const r = await get(url); if (!r.ok) throw new Error(url.split('/').pop() + ' ' + r.status); return fromB64((await r.json()).glb).buffer; };
 
 /** city: the parsed city.json. Resolves to W: lookups for physics plus goto() / update() that keep the tiles around the car loaded. */
 export async function buildWorld(scene, city, Q, base, step) {
@@ -43,10 +55,8 @@ export async function buildWorld(scene, city, Q, base, step) {
   /* ---------- materials ---------- */
   await step('Yo‘llar');
   const C = TX.plain(256, [176, 172, 163], 0.25);
-  const loader = new THREE.TextureLoader();
-  const load = (u, srgb = true) => new Promise((ok, no) => loader.load(base + u, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; ok(t); }, undefined, no));
-  const photo = async (n, k = 1) => { const [map, normalMap] = await Promise.all([load(`tex/${n}.webp`), load(`tex/${n}_n.webp`, false)]); return { map, normalMap, normalScale: new THREE.Vector2(k, k) }; }; // real surfaces, photographed (Poly Haven, CC0)
-  const [grassT, A, P, Y, stucco, roofT, bigT, detailT] = await Promise.all([load('tex/grass.jpg'), photo('road', .4), photo('pave'), photo('yard'), photo('wall', .7), load('tex/roof.webp'), load('tex/road_m.webp', false), load('tex/detail.webp', false)]);
+  const load = u => pictures(base, Q)[u], photo = async (n, k = 1) => { const [map, normalMap] = await Promise.all([load(n), load(n + '_n')]); return { map, normalMap, normalScale: new THREE.Vector2(k, k) }; }; // real surfaces, photographed (Poly Haven, CC0)
+  const [grassT, A, P, Y, stucco, roofT, bigT, detailT] = await Promise.all([load('grass'), photo('road', .4), photo('pave'), photo('yard'), photo('wall', .7), load('roof'), load('road_m'), load('detail')]);
   const ground = { // material, metres per texture repeat (divides the tile size), height
     road: [macro(std({ ...A, roughness: .93 }), 0.3, 1, 1, bigT), 2.5, 0],
     pave: [macro(std({ ...P, roughness: 0.86 }), 0.35), 2, KERB - 0.008],
@@ -364,11 +374,11 @@ export async function buildWorld(scene, city, Q, base, step) {
   await step('Daraxtlar');
   const treeKind = h => (h < .5 ? 0 : h < .82 ? 1 : 2); let treeTile, farTrees;
   {
-    const gl = new GLTFLoader(), bark = await load('tex/bark.jpg'); bark.repeat.set(1, 1);
+    const gl = new GLTFLoader(), bark = await load('bark'); bark.repeat.set(1, 1);
     const barkM = std({ map: bark, color: '#b9b3a6', roughness: .95 });
     const kinds = [];
     for (const k of ['a', 'b', 'c']) {
-      const [g, leaf] = await Promise.all([glb(base + `tex/tree_${k}.json`).then(b => gl.parseAsync(b, '')), load(`tex/leaf_${k}.png`)]);
+      const [g, leaf] = await Promise.all([glb(base + `tex/tree_${k}.json`).then(b => gl.parseAsync(b, '')), load('leaf_' + k)]);
       const get = n => { let r; g.scene.traverse(o => { if (o.isMesh && o.name.startsWith(n)) r = o; }); return r.geometry; };
       const lg = get('leaf'), bg = get('bark');
       // rounder, softer foliage lighting: bend leaf normals away from the crown centre
@@ -459,7 +469,7 @@ export async function buildWorld(scene, city, Q, base, step) {
   /* ---------- streaming ---------- */
   const files = new Map(), index = new Set(Object.keys(city.far)); W.stamp = 0; W.index = index;
   const dist = (ix, iy, x, z) => Math.hypot(Math.max(ix * T - x, 0, x - ix * T - T), Math.max(-iy * T - T - z, 0, z + iy * T));
-  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = fetch(`${base}city/${k}.json?v=793d99b7`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
+  const file = (ix, iy) => { const k = Math.floor(ix / 4) + '_' + Math.floor(iy / 4); let f = files.get(k); if (!f || f.bad && performance.now() > f.bad) { f = { d: null }; files.set(k, f); f.p = get(`${base}city/${k}.json?v=793d99b7`).then(r => { if (!r.ok) throw new Error('xarita ' + r.status); return r.json(); }).then(d => { f.d = d; }).catch(e => { f.bad = performance.now() + 3000; f.err = e; W.offline = true; }); } f.used = performance.now(); return f; };
   function* full(t) { yield* groundTile(t); t.ready = 1; yield* buildingTile(t); yield* treeTile(t); yield* furniture.tile(t); }
   const fresh = (key, extra) => { const [ix, iy] = key.split('_').map(Number), t = { key, ix, iy, ox: ix * T, oz: -iy * T, ...extra, group: new THREE.Group(), items: [] }; t.group.position.set(t.ox, 0, t.oz); t.group.updateMatrix(); t.group.updateMatrixWorld(true); t.group.matrixAutoUpdate = false; scene.add(t.group); return t; };
   const wipe = t => { scene.remove(t.group); for (const e of t.items) { if (e.o.isInstancedMesh) e.o.dispose(); if (!e.o.isInstancedMesh || e.o.ownGeo) e.o.geometry.dispose(); } };

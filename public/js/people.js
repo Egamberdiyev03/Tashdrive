@@ -1,6 +1,7 @@
 // People: the walking player and passers-by. Six dressed bodies from MakeHuman's CC0 data (data/people.py) on a 22-bone skeleton.
 // Every clip is worked out here from gait tables and baked, bone by bone, into a small texture, so a whole crowd is a handful of draw calls.
 import * as THREE from 'three';
+import { get } from './early.js';
 const D = Math.PI / 180, M4 = THREE.Matrix4, V3 = THREE.Vector3, bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
 // periodic curve through [phase, degrees] points
 const curve = P => t => { t -= Math.floor(t); let i = 0; while (i < P.length - 1 && P[i + 1][0] <= t) i++; const n = P.length, at = j => { const k = ((j % n) + n) % n, w = Math.floor(j / n); return [P[k][0] + w, P[k][1]]; }, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), h = c[0] - b[0], u = (t - b[0]) / h, m0 = (c[1] - a[1]) / (c[0] - a[0]) * h, m1 = (d[1] - b[1]) / (d[0] - b[0]) * h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[1] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * c[1] + (u3 - u2) * m1; };
@@ -74,10 +75,11 @@ const TINT = [[1, 1, 1], [.62, .66, .72], [.9, .8, .68], [.5, .52, .5], [.75, .5
 const cloud = (n, g, m, d) => { const o = new THREE.InstancedMesh(g, m, n); o.customDepthMaterial = d; o.frustumCulled = false; o.count = 0; const p = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), c = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); p.setUsage(THREE.DynamicDrawUsage); c.setUsage(THREE.DynamicDrawUsage); return Object.assign(o, { p, c }); };
 
 export class People {
+  static IDS = ['m1', 'm2', 'm3', 'w1', 'w2', 'w3']; // in the order of people.json
   static async load(base, scene, Q, glow) {
-    const r = await fetch(base + 'people.json'); if (!r.ok) throw new Error('people ' + r.status); const J = await r.json(), S = Q.detail ? 1024 : 512, me = new People(); me.scene = scene; me.Q = Q;
+    const r = await get(base + 'people.json'); if (!r.ok) throw new Error('people ' + r.status); const J = await r.json(), S = Q.detail ? 1024 : 512, me = new People(); me.scene = scene; me.Q = Q;
     me.p = await Promise.all(J.people.map(async q => {
-      const i = new Image(); i.src = base + `people/${q.id}.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(i, 0, 0, S, S); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new Person(q, J.bones, J.parent, t);
+      const i = new Image(); i.src = base + `people/${Q.small ? 's/' : ''}${q.id}.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(i, 0, 0, S, S); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new Person(q, J.bones, J.parent, t);
     }));
     me.sets = me.p.map(q => ['hi', 'lo'].map((k, i) => { const n = i ? 24 : 6, o = cloud(n, q[k].clone(), q.mat, q.dep); for (const a in q[k].attributes) o.geometry.setAttribute(a, q[k].attributes[a]); o.geometry.setAttribute('aP', o.p); o.geometry.setAttribute('aC', o.c); o.castShadow = !i || !!Q.detail; o.receiveShadow = true; scene.add(o); return o; }));
     me.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: '#000', transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }), 64); me.blob.frustumCulled = false; me.blob.count = 0; me.blob.renderOrder = 1; scene.add(me.blob); return me;

@@ -25,7 +25,7 @@ export class Taxi {
 
   /* ---------- the order ---------- */
   look() { // a passenger some streets away and a place for them to go
-    const S = this.nav.S, c = this.car(), best = []; if (!S) return false; const cx = Math.floor(c.x / 250), cz = Math.floor(c.z / 250);
+    const S = this.nav.S, c = this.car(), best = []; if (!S || !this.people) return false; const cx = Math.floor(c.x / 250), cz = Math.floor(c.z / 250);
     const drive = (x, z, yaw, X, Z) => { const g = S.find(x, z, yaw, X, Z); let r; do r = g.next(); while (!r.done); return r.value ? r.value.reduce((s, q) => s + q.to - q.from, 0) : 1e9; };
     for (let q = 0; q < 160 && best.length < 5; q++) {
       const far = q > 90 ? 6 : 3, l = S.cell.get((cx + (Math.random() * (2 * far + 1) | 0) - far) * 4096 + cz + (Math.random() * (2 * far + 1) | 0) - far); if (!l) continue; const e = R(l); if (S.c[e] < (q > 60 ? 0 : 1) || S.c[e] > 3 || S.w[e] < 6.5 || S.L[e] < (q > 90 ? 45 : 80)) continue;

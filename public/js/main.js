@@ -9,7 +9,8 @@ import { Shell, Bits, Wrecks, Fire, stageOf, zone } from './crash.js';
 import { haze } from './look.js';
 import { Pace } from './pace.js';
 import { tr, put, aria, dist } from './i18n.js';
-import { buildWorld, glb, Grid } from './world.js';
+import { buildWorld, pictures, sharpen, glb, Grid } from './world.js';
+import { early, get } from './early.js';
 import { CityMap } from './citymap.js';
 import { Places } from './places.js';
 import { Net } from './net.js';
@@ -20,7 +21,7 @@ import { Taxi } from './taxi.js';
 import { navUI } from './navui.js';
 import { Race } from './race.js';
 import { Car, CARS } from './car.js';
-import { loadModel, carMaterial, Fleet, Parked, IDS } from './carmodel.js';
+import { loadModel, loadFar, loadNear, carMaterial, Fleet, Parked, IDS } from './carmodel.js';
 import { cabin } from './cabin.js';
 import { People, Crowd } from './people.js';
 import { Walker } from './walk.js';
@@ -39,7 +40,7 @@ const PRESET = {
   orta: { tex: 1024, cars: 30, folk: 26, detail: 1, treeNear: 60, treeMax: 220, shadow: 2048, reach: 70, dpr: 1.5, post: true, load: 640, farLoad: 2400, farTrees: 70, fine: 150, budget: 4 },
   yuqori: { tex: 1024, cars: 44, folk: 42, detail: 2, treeNear: 78, treeMax: 380, shadow: 4096, reach: 105, dpr: 2, post: true, ao: true, load: 860, farLoad: 3000, farTrees: 90, fine: 210, budget: 5 },
 };
-const Q = { ...PRESET[level] ?? PRESET.orta };
+const Q = { ...PRESET[level] ?? PRESET.orta, small: level === 'past' }; // small: half-size pictures
 
 /* ---------- renderer ---------- */
 const canvas = $('#view');
@@ -68,7 +69,8 @@ const skyM = own => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite:
     float v=clamp(1.-e*2.*.9696,.002,.999);vec3 c=textureGrad(map,vec2(b,v),vec2(g.x,dFdx(v)),vec2(g.y,dFdy(v))).rgb;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
     gl_FragColor=vec4(pow(max(c,0.),vec3(2.2))*4.*k,1.);${own ? '' : '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>'}}` });
 const skyG = new THREE.SphereGeometry(10, 48, 32), skyMesh = new THREE.Mesh(skyG, skyM(false)); skyMesh.frustumCulled = false; skyMesh.renderOrder = 4; skyMesh.visible = false; scene.add(skyMesh);
-async function loadSky() { const l = new THREE.TextureLoader(); await Promise.all(Object.values(SKY).map(async S => { const t = await l.loadAsync(base + S[0]); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; S.t = t; })); }
+async function loadSky(k) { const S = SKY[k]; if (!S || S.t) return; const t = await new THREE.TextureLoader().loadAsync(base + S[0]); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; S.t ??= t; }
+let asked = ''; async function hour(k) { asked = k; try { await loadSky(k); } catch { return; } if (asked === k) { setTime(k); syncTime(); } } // the sky of another hour may still have to come
 function dome(k, dir) { const S = SKY[k]; if (!S) return new THREE.Group(); if (skyU.map.value !== S.t) skyU.map.value?.dispose(); skyU.map.value = S.t; skyU.turn.value = S[1] - Math.atan2(dir.z, dir.x) / (Math.PI * 2) - .5; skyU.k.value = S[2]; const m = new THREE.Mesh(skyG, skyM(true)); m.frustumCulled = false; return m; }
 const pm = new THREE.PMREMGenerator(renderer), sunDir = new V3();
 let W, time = 'kun', envRT, bgRT;
@@ -100,8 +102,8 @@ const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
 const hubs = S => [0, 1, 2, 3].map(i => { const st = new THREE.Group(), sp = new THREE.Group(), side = new THREE.Group(); side.add(sp); if (i % 2) side.rotation.y = Math.PI; st.add(side); st.position.set(0, 0, i < 2 ? S.a : -S.b); return { st, sp, side, flip: i % 2 ? -1 : 1 }; });
 
 const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); // casts a shadow without being seen
-async function roadRig(id) { // baked Chevrolet, Kia and BYD models
-  const J = await loadModel(base, id, Q.detail ? 2048 : 1024, undefined, true), S = CARS[id], m = carMaterial(J.tex), g = new THREE.Group(), B = new THREE.Mesh(J.body, m), cab = cabin(J, S, $('#map')); B.castShadow = B.receiveShadow = true; g.position.z = S.a - S.wb / 2; g.add(B, cab.group); cab.group.visible = false;
+async function roadRig(id, fine = true) { // baked Chevrolet, Kia and BYD models
+  const J = await loadModel(base, id, Q.detail ? 2048 : 1024, undefined, fine), S = CARS[id], m = carMaterial(J.tex), g = new THREE.Group(), B = new THREE.Mesh(J.body, m), cab = cabin(J, S, $('#map')); B.castShadow = B.receiveShadow = true; g.position.z = S.a - S.wb / 2; g.add(B, cab.group); cab.group.visible = false;
   let H, glass; if (J.hi) { // finer shell with a cabin behind clear glass; from the driver's seat the plain shell is enough
     H = new THREE.Mesh(J.hi, m); H.castShadow = false; H.receiveShadow = true; glass = new THREE.Mesh(J.glass, new THREE.MeshStandardMaterial({ color: '#0d1416', transparent: true, opacity: .38, roughness: .12, metalness: 0, depthWrite: false, side: 2 })); glass.renderOrder = 5; g.add(H, glass);
   }
@@ -113,7 +115,7 @@ async function roadRig(id) { // baked Chevrolet, Kia and BYD models
   const wheels = hubs(S); wheels.forEach((w, i) => { const o = new THREE.Mesh(J.hwheel ?? J.wheel, m); o.castShadow = o.receiveShadow = true; w.sp.add(o); w.st.position.x = (i % 2 ? -1 : 1) * (J.W - J.tw / 2 - .03); });
   const shell = new Shell([J.body, J.hi, J.glass], g.position.z, glass?.material);
   return {
-    burn: on => { m.color.set('#0b0a0a'); m.userData.out = on; if (glass) glass.material.opacity = on ? .12 : .38; }, shell, g, wheels, eye: cab.eye.clone().setZ(cab.eye.z + g.position.z), hood: cab.hood.clone().setZ(cab.hood.z + g.position.z), pitch: -.06,
+    fine: !!H, burn: on => { m.color.set('#0b0a0a'); m.userData.out = on; if (glass) glass.material.opacity = on ? .12 : .38; }, shell, g, wheels, eye: cab.eye.clone().setZ(cab.eye.z + g.position.z), hood: cab.hood.clone().setZ(cab.hood.z + g.position.z), pitch: -.06,
     paint: c => m.color.set(c), view: i => { cab.group.visible = i === 1; outside(i !== 1); }, env: (t, k) => root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { const inn = cab.group.getObjectById(o.id); o.material.envMap = t; o.material.envMapIntensity = k * (inn ? .45 : 1); o.material.needsUpdate = true; } }),
     update(gear) { if (m.userData.out) m.userData.lamp.value.set(0, 0); else m.userData.lamp.value.set([.6, 7, 14][lights.mode], (car.brk > .05 ? 5 : 0) + (lightsOn ? .8 : .4)); m.userData.sig.value.set(lights.lit && lights.sig & 1 ? 1 : 0, lights.lit && lights.sig & 2 ? 1 : 0); if (cam === 1) cab.update(car, W.night.value, gear); },
     dispose() { cab.dispose(); for (const k of ['body', 'wheel', 'bodyLo', 'wheelLo', 'far', 'hi', 'hwheel', 'glass']) J[k]?.dispose(); glass?.material.dispose(); front?.geometry.dispose(); Object.values(J.tex).forEach(t => t.dispose()); m.dispose(); },
@@ -139,12 +141,15 @@ async function sportRig(who = () => ({ steer: car.steer, brake: car.brk > .05, l
     dispose() { src.traverse(o => { o.geometry?.dispose(); }); g.traverse(o => o.geometry?.dispose()); Object.values(CM).forEach(m => { for (const k in m) m[k]?.isTexture && m[k].dispose(); m.dispose(); }); },
   };
 }
-async function setCar(id) {
-  const n = ++busy; model = id; store.set('car', id); showCar(true); let r; try { r = await (id === 'sport' ? sportRig() : roadRig(id)); } catch (e) { console.error(e); if (n === busy) { put($('#carinfo'), 'Bu mashina yuklanmadi. Internetni tekshirib, qayta tanlang.'); if (!rig) throw e; } return; }
+async function setCar(id, fine = true) {
+  const n = ++busy; model = id; store.set('car', id); showCar(true); let r; try { r = await (id === 'sport' ? sportRig() : roadRig(id, fine)); } catch (e) { console.error(e); if (n === busy) { put($('#carinfo'), 'Bu mashina yuklanmadi. Internetni tekshirib, qayta tanlang.'); if (!rig) throw e; } return; }
   if (n !== busy) { r.dispose(); return; } // a newer choice is on its way
+  mount(r); car.use(id); fuse = 0; const S = car.S, L0 = S.F + S.B; shade.scale.set(S.W * 2 + 1.1, 1, L0 + 1); shade.position.z = (S.F - S.B) / 2 + S.a - S.wb / 2; beam.position.set(0, S.R * 2, S.F - .1);
+  skid.last = []; snd.kind(S); showCar();
+}
+function mount(r) {
   if (rig) { body.remove(rig.g); rig.wheels.forEach(w => root.remove(w.st)); rig.dispose(); }
-  rig = r; body.add(r.g); r.wheels.forEach(w => root.add(w.st)); if (pace) carShadow(); car.use(id); fuse = 0; const S = car.S, L0 = S.F + S.B; shade.scale.set(S.W * 2 + 1.1, 1, L0 + 1); shade.position.z = (S.F - S.B) / 2 + S.a - S.wb / 2; beam.position.set(0, S.R * 2, S.F - .1);
-  r.view(cam); setPaint(+store.get('paint2', 0)); skid.last = []; if (carEnv?.rt) r.env(carEnv.rt.texture, TIMES[time].env * 1.5); snd.kind(S); showCar();
+  rig = r; body.add(r.g); r.wheels.forEach(w => root.add(w.st)); if (pace) carShadow(); r.view(cam); setPaint(+store.get('paint2', 0)); if (carEnv?.rt) r.env(carEnv.rt.texture, TIMES[time].env * 1.5);
 }
 function showCar(wait) { const S = CARS[model]; put($('#carname'), S.name); const n = parseInt(S.info); if (wait) put($('#carinfo'), 'Yuklanmoqda'); else put($('#carinfo'), S.info.replace(n, '{n}'), { n }); }
 carEnv = () => { // reflections that contain the real skyline around the start point
@@ -265,7 +270,7 @@ async function travel(x, z, name, mate) { // start somewhere else in the city
   box.hidden = true; going = false;
 }
 function besideMate(f) { // a car length and a half behind the friend, on the same road
-  const d = f.hl + car.S.F + 3.5, x = f.x - Math.sin(f.yaw) * d, z = f.z - Math.cos(f.yaw) * d; if (TIMES[f.day] && f.day !== time) { setTime(f.day); syncTime(); } if (!W.tiles.get(Math.floor(x / 500) + '_' + Math.floor(-z / 500))?.ready || !W.onRoad(x, z) || net.list.some(o => o !== f && Math.hypot(o.x - x, o.z - z) < 5)) return false;
+  const d = f.hl + car.S.F + 3.5, x = f.x - Math.sin(f.yaw) * d, z = f.z - Math.cos(f.yaw) * d; if (TIMES[f.day] && f.day !== time) hour(f.day); if (!W.tiles.get(Math.floor(x / 500) + '_' + Math.floor(-z / 500))?.ready || !W.onRoad(x, z) || net.list.some(o => o !== f && Math.hypot(o.x - x, o.z - z) < 5)) return false;
   car.place(x, z, f.yaw); parked?.clear(x, z, 5.5); camYaw = f.yaw; skid.last = []; return true;
 }
 const drive = () => { if (race?.on) race.quit(); if (foot?.on) stepIn(); plan?.close(); if (!playing) $('#go').click(); }; // from the menu or the map straight to the wheel
@@ -346,8 +351,8 @@ function loop(now) {
 }
 const me = { get car() { return car; }, get model() { return model; }, get paint() { return +store.get('paint2', 0) || 0; }, get brake() { return car.brk > .05; }, get lights() { return lightsOn; }, get high() { return lights.mode === 2; }, get sig() { return lights.sig; }, get horn() { return horning; }, get playing() { return playing; }, get name() { return mates.name; }, get day() { return time; }, get clock() { return clock; }, traffic: (x, z) => traffic.pack(x, z), get harm() { return car.harm > .004 ? [Math.round(car.harm * 100), car.dead ? 1 : 0, ...dents.map(v => Math.round(v * 9))] : null; }, get race() { return race?.pack ?? null; }, get walk() { return foot?.on ? foot : null; } };
 const actions = {
-  mate() { const f = [...net.list].sort((a, b) => a.dist - b.dist)[0]; if (f) toMate(f); }, walk() { if (!people || going) return; if (race?.on && race.state !== 'end') { mates.say(tr('Poyga paytida mashinadan tushib bo‘lmaydi')); return; } if (!foot.on) { if (Math.abs(car.speed) > 2.5 || car.tum) { mates.say(tr('Avval mashinani to‘xtating')); return; } stepOut(); } else if (!car.dead && reach() < 2.4) stepIn(); else callCar(); }, camera() { if (foot?.on) { cam = cam === 1 ? 0 : 1; return; } cam = (cam + 1) % 3; rig.view(cam); camYaw = car.yaw; }, reset() { if (foot?.on) callCar(); else respawn(car.x, car.z, car.yaw); }, lights() { lights.beam((lights.mode + 1) % 3); applyLights(); }, low() { lights.beam(lights.mode === 1 ? 0 : 1); applyLights(); }, high() { lights.beam(lights.mode === 2 ? 1 : 2); applyLights(); }, left() { lights.turn(1); }, right() { lights.turn(2); }, hazard() { lights.warn(); }, mute() { muted = !muted; $('#mute').setAttribute('aria-pressed', muted); },
-  horn() { horning = true; snd.horn(true); if (touch) setTimeout(() => actions.hornOff(), 450); }, hornOff() { horning = false; snd.horn(false); }, time() { const k = Object.keys(TIMES); setTime(k[(k.indexOf(time) + 1) % 3]); syncTime(); },
+  mate() { const f = [...net.list].sort((a, b) => a.dist - b.dist)[0]; if (f) toMate(f); }, walk() { if (going) return; if (!people) { mates.say(tr('Odamlar yuklanmoqda')); return; } if (race?.on && race.state !== 'end') { mates.say(tr('Poyga paytida mashinadan tushib bo‘lmaydi')); return; } if (!foot.on) { if (Math.abs(car.speed) > 2.5 || car.tum) { mates.say(tr('Avval mashinani to‘xtating')); return; } stepOut(); } else if (!car.dead && reach() < 2.4) stepIn(); else callCar(); }, camera() { if (foot?.on) { cam = cam === 1 ? 0 : 1; return; } cam = (cam + 1) % 3; rig.view(cam); camYaw = car.yaw; }, reset() { if (foot?.on) callCar(); else respawn(car.x, car.z, car.yaw); }, lights() { lights.beam((lights.mode + 1) % 3); applyLights(); }, low() { lights.beam(lights.mode === 1 ? 0 : 1); applyLights(); }, high() { lights.beam(lights.mode === 2 ? 1 : 2); applyLights(); }, left() { lights.turn(1); }, right() { lights.turn(2); }, hazard() { lights.warn(); }, mute() { muted = !muted; $('#mute').setAttribute('aria-pressed', muted); },
+  horn() { horning = true; snd.horn(true); if (touch) setTimeout(() => actions.hornOff(), 450); }, hornOff() { horning = false; snd.horn(false); }, time() { const k = Object.keys(TIMES); hour(k[(k.indexOf(time) + 1) % 3]); },
   map() { nav?.load().catch(() => {}); if (!going) plan.open(foot?.on ? { x: foot.x, z: foot.z, yaw: foot.look } : car); },
   menu() { playing = false; if (race?.on) race.quit(); taxi?.stop(); nav?.stop(); if (foot?.on) stepIn(); if (cam) { cam = 0; rig.view(0); } document.body.classList.remove('play'); },
 };
@@ -357,20 +362,22 @@ const syncTime = () => document.querySelectorAll('#times button').forEach(b => b
 /* ---------- boot ---------- */
 async function boot() {
   const bar = $('#bar i'), msg = $('#msg'); let done = 0; const step = async t => { done++; bar.style.width = Math.min(97, 4 + done * 4) + '%'; if (t) put(msg, t); await new Promise(r => setTimeout(r)); };
-  const res = await fetch(base + 'city.json'); if (!res.ok) throw new Error('xarita ' + res.status); city = await res.json(); try { await document.fonts.load('700 20px Overpass'); } catch {}
-  const skies = loadSky();
+  const at0 = forced.at ?? (store.get('at', '') || '').split(',').map(Number), [ax, az] = at0.length === 2 && at0.every(q => Math.abs(q) < 3e4) ? at0 : [150, 95], near = new Set(), R0 = Math.min(Q.load, 300), t1 = forced.time ?? store.get('time', 'kun'), t0 = TIMES[t1] ? t1 : 'kun';
+  for (const x of [ax - R0, ax, ax + R0]) for (const z of [az - R0, az, az + R0]) near.add(`city/${Math.floor(x / 2000)}_${Math.floor(-z / 2000)}.json?v=793d99b7`);
+  early(...['city.json', 'cars/far.json', model === 'sport' ? 'car.json' : `cars/${model}.json`, 'landmarks.json', 'statue.json', 'signals.json', 'bus.json', 'divide.json', 'places.json', 'races.json', 'tex/tree_a.json', 'tex/tree_b.json', 'tex/tree_c.json', ...near].map(f => base + f)); pictures(base, Q); // everything the first screen needs, asked for at once
+  const skies = loadSky(t0), font = Promise.race([document.fonts.load('700 20px Overpass'), new Promise(r => setTimeout(r, 2000))]).catch(() => {}); skies.catch(() => {});
+  const res = await get(base + 'city.json'); if (!res.ok) throw new Error('xarita ' + res.status); city = await res.json(); await font;
   W = await buildWorld(scene, city, Q, base, step); put(msg, 'Mashinalar'); await step();
-  const models = await Promise.all(IDS.map(id => loadModel(base, id, 1024, Q.detail ? 1024 : 512))); fleet = new Fleet(scene, models, Q, glowT); parked = new Parked(W, Grid, models); traffic = new Traffic(scene, W, forced.cars ?? Q.cars, fleet, glowT); traffic.sig = signals; W.onTile.push(t => { parked.add(t); traffic.add(t); }); W.offTile.push(t => traffic.remove(t));
+  const models = await loadFar(base, 1024, Q.detail ? 1024 : 512); fleet = new Fleet(scene, models, Q, glowT); parked = new Parked(W, Grid, models); traffic = new Traffic(scene, W, forced.cars ?? Q.cars, fleet, glowT); traffic.sig = signals; W.onTile.push(t => { parked.add(t); traffic.add(t); }); W.offTile.push(t => traffic.remove(t));
   fire = new Fire(scene, Q.detail ? 230 : 120); bits = new Bits(scene, W); wrecks = new Wrecks(W, bits); W.blow = (...a) => wrecks.blow(...a); W.guest = () => !!net?.lead;
-  try { const r = await fetch(base + 'places.json'); if (!r.ok) throw new Error('places ' + r.status); spots = new Places(scene, W, await r.json(), Q.detail); } catch (e) { console.error(e); }
-  put(msg, 'Odamlar'); try { people = await People.load(base, scene, Q, glowT); crowd = new Crowd(people, W, traffic, forced.folk ?? Q.folk); foot = new Walker(people, W, snd); crowd.onKnock = () => snd.hit(4); foot.onDown = () => mates.say(tr('Mashina turtib yubordi. Ehtiyot bo‘ling')); } catch (e) { console.error(e); people = null; } await step(); // without them the game still runs
+  try { const r = await get(base + 'places.json'); if (!r.ok) throw new Error('places ' + r.status); spots = new Places(scene, W, await r.json(), Q.detail); } catch (e) { console.error(e); }
   net = new Net(PAINT, { joined: f => { traffic.guests(net.list); mates.joined(f); }, left: f => { traffic.guests(net.list); mates.left(f); }, changed: () => { traffic.guests(net.list); mates.status(); } });
   mates = new Mates({ net, scene, store, go: toMate, honk: () => { if (!horning && playing && !muted) { snd.horn(true); setTimeout(() => { if (!horning) snd.horn(false); }, 380); } }, sport: q => sportRig(() => ({ steer: q.st, brake: q.br, lights: q.lights })), dz: S => S.a - S.wb / 2 });
-  try { const r = await fetch(base + 'races.json'); if (!r.ok) throw new Error('races ' + r.status); race = new Race({ scene, W, fleet, traffic, net, mates, store, car: () => car, top: () => car.S.vmax ?? 47, drive: (x, z, n) => travel(x, z, n), place: (x, z, yaw) => { mend(); car.place(x, z, yaw); parked?.clear(x, z, 6); camYaw = yaw; skid.last = []; place(); }, say: t => mates.say(t), play: () => { if (foot?.on) stepIn(); plan?.close(); if (!playing) $('#go').click(); }, beep: hz => { if (!muted) snd.beep(hz); }, ids: IDS, paints: PAINT.map(c => { const q = new THREE.Color(c); return [q.r, q.g, q.b]; }) }, await r.json()); } catch (e) { console.error(e); $('#race').hidden = true; }
+  try { const r = await get(base + 'races.json'); if (!r.ok) throw new Error('races ' + r.status); race = new Race({ scene, W, fleet, traffic, net, mates, store, car: () => car, top: () => car.S.vmax ?? 47, drive: (x, z, n) => travel(x, z, n), place: (x, z, yaw) => { mend(); car.place(x, z, yaw); parked?.clear(x, z, 6); camYaw = yaw; skid.last = []; place(); }, say: t => mates.say(t), play: () => { if (foot?.on) stepIn(); plan?.close(); if (!playing) $('#go').click(); }, beep: hz => { if (!muted) snd.beep(hz); }, ids: IDS, paints: PAINT.map(c => { const q = new THREE.Color(c); return [q.r, q.g, q.b]; }) }, await r.json()); } catch (e) { console.error(e); $('#race').hidden = true; }
   nav = new Nav({ base, scene, who, foot, ready: (x, z) => !!W.tiles.get(Math.floor(x / 500) + '_' + Math.floor(-z / 500))?.ready, clear: (x, z, r) => parked?.sweep(x, z, r), say: k => { if (k === 'none') mates.say(tr('Bu joyga yo‘l topilmadi')); else if (k === 'done' && !taxi?.on) mates.say(nav.walk ? tr('Mashina yo‘li shu yerda tugaydi. {name}: yana {km} piyoda', { name: nav.name || tr('Tanlangan joy'), km: dist(nav.walk) }) : tr('Manzilga yetib keldingiz')); }, beep: hz => { if (!muted) snd.beep(hz, .035); } });
-  if (people && spots) taxi = new Taxi({ scene, W, nav, people, spots: spots.d, body, store, car: () => car, foot: () => !!foot?.on, box: asBox, clear: (x, z, r) => parked?.clear(x, z, r), play: drive, say: t => mates.say(t), snd: { hit: v => { if (!muted) snd.hit(v); }, beep: hz => { if (!muted) snd.beep(hz, .05); } } });
+  if (spots) taxi = new Taxi({ scene, W, nav, people: null, spots: spots.d, body, store, car: () => car, foot: () => !!foot?.on, box: asBox, clear: (x, z, r) => parked?.clear(x, z, r), play: drive, say: t => mates.say(t), snd: { hit: v => { if (!muted) snd.hit(v); }, beep: hz => { if (!muted) snd.beep(hz, .05); } } });
   const saved = (store.get('at', '') || '').split(',').map(Number), spot = forced.at ?? (saved.length === 2 && saved.every(Number.isFinite) && W.index.has(Math.floor(saved[0] / 500) + '_' + Math.floor(-saved[1] / 500)) ? saved : [150, 95]);
-  car = new Car({ ...W, height: () => 0, walls: null }, model); car.w = W; car.x = spot[0]; car.z = spot[1]; await step('Ko‘chalar yuklanmoqda'); await W.goto(...spot, Math.min(Q.load, 300), k => { bar.style.width = 55 + k * 42 + '%'; }); await step(); await setCar(model);
+  car = new Car({ ...W, height: () => 0, walls: null }, model); car.w = W; car.x = spot[0]; car.z = spot[1]; await step('Ko‘chalar yuklanmoqda'); await W.goto(...spot, Math.min(Q.load, 300), k => { bar.style.width = 55 + k * 42 + '%'; }); await step(); await setCar(model, false);
   respawn(...spot, 0); traffic.update(.016, car, true); if (forced.yaw != null) { car.place(forced.at[0], forced.at[1], forced.yaw); camYaw = forced.yaw; }
   if (Q.post) {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
@@ -378,13 +385,13 @@ async function boot() {
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .03, .35, 2.2); composer.addPass(bloom); composer.addPass(new OutputPass());
   }
   for (let i = 0; i < (touch ? 1 : 3); i++) { const l = new THREE.PointLight('#ffb878', 0, 34, 1.7); l.visible = false; scene.add(l); lampLights.push(l); }
-  await skies; await step('Yorug‘lik'); place(); pace = new Pace({ base: Math.min(devicePixelRatio || 1, Q.dpr), cap: Math.min(devicePixelRatio || 1, Q.dpr * 1.6), min: .5, apply: settle, store: { get: (k, d) => forced.pace ?? store.get(k + '-' + level, d), set: (k, v) => store.set(k + '-' + level, v) } }); resize(); addEventListener('resize', resize); const t0 = forced.time ?? store.get('time', 'kun'); setTime(TIMES[t0] ? t0 : 'kun'); syncTime();
+  await skies; await step('Yorug‘lik'); place(); pace = new Pace({ base: Math.min(devicePixelRatio || 1, Q.dpr), cap: Math.min(devicePixelRatio || 1, Q.dpr * 1.6), min: .5, apply: settle, store: { get: (k, d) => forced.pace ?? store.get(k + '-' + level, d), set: (k, v) => store.set(k + '-' + level, v) } }); resize(); addEventListener('resize', resize); setTime(t0); syncTime();
   plan = new CityMap($('#city'), city, (x, z, n) => travel(x, z, n), spots?.d); plan.friends = () => net.list; plan.nav = nav; plan.guide = guide; navUI({ nav, taxi }); $('#where').onclick = () => plan.open(car); net.start();
   input = new Input(document, a => playing && actions[a]?.());
   $('#paint').innerHTML = PAINT.map((c, i) => `<button style="background:${c}" aria-pressed="false"></button>`).join(''); document.querySelectorAll('#paint button').forEach((b, i) => { b.onclick = () => setPaint(i); aria(b, 'Rang {n}', { n: i + 1 }); }); setPaint(+store.get('paint2', 0));
   const turn = d => setCar(ORDER[(ORDER.indexOf(model) + d + ORDER.length) % ORDER.length]); $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
-  const ws = $('#who'), pw = i => { store.set('who', i); [...ws.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }; if (people) { ws.innerHTML = people.p.map((q, i) => `<button style="background-image:url(${base}people/${q.id}t.webp)"></button>`).join(''); [...ws.children].forEach((b, i) => { b.onclick = () => pw(i); aria(b, 'Odam {n}', { n: i + 1 }); }); pw(+store.get('who', 0) % people.p.length); } else ws.parentElement.remove();
-  document.querySelectorAll('#times button').forEach(b => b.onclick = () => { setTime(b.dataset.t); syncTime(); });
+  const ws = $('#who'), pw = i => { store.set('who', i); [...ws.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); }; ws.innerHTML = People.IDS.map(q => `<button style="background-image:url(${base}people/${q}t.webp)"></button>`).join(''); [...ws.children].forEach((b, i) => { b.onclick = () => pw(i); aria(b, 'Odam {n}', { n: i + 1 }); }); pw(+store.get('who', 0) % People.IDS.length);
+  document.querySelectorAll('#times button').forEach(b => b.onclick = () => hour(b.dataset.t));
   document.querySelectorAll('#sens button').forEach(b => { const s = () => document.querySelectorAll('#sens button').forEach(q => q.setAttribute('aria-pressed', q.dataset.s === sens)); b.onclick = () => { sens = b.dataset.s; store.set('sens', sens); s(); }; s(); });
   document.querySelectorAll('#gfx button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.g === level); b.onclick = () => { if (b.dataset.g !== level) { store.set('gfx', b.dataset.g); location.reload(); } }; });
   tick(.016, false); // the lamps of this hour are on before the shaders are built, so nothing is built twice
@@ -393,8 +400,26 @@ async function boot() {
   if (rig?.shell) { rig.shell.hit([0, .6, 2], [0, 0, -1], 14, 1.2); while (rig.shell.todo.length) rig.shell.step(); rig.shell.repair(); } // the denting code has run once, so the first real blow is as quick as the next
   W.warm.visible = true; W.warm.position.set(car.x, .2, car.z); W.warm.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } }); tick(.016); scene.remove(W.warm); // one real frame with every landmark material: textures and shadow shaders are ready before the drive
   bar.style.width = '100%'; document.body.classList.add('ready'); $('#go').focus();
+  const more = later();
   $('#go').onclick = () => { snd.start(); playing = true; document.body.classList.add('play'); camYaw = car.yaw; canvas.focus(); if (touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } };
-  if (forced.manual) { window.game = { get race() { return race; }, get nav() { return nav; }, get taxi() { return taxi; }, guide, get rig() { return rig; }, fire, explode, me, bits, wrecks, root, spots, get plan() { return plan; }, crowd, foot, people, stepOut, stepIn, get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
+  if (forced.manual) { window.game = { get race() { return race; }, get nav() { return nav; }, get taxi() { return taxi; }, guide, get rig() { return rig; }, fire, explode, me, bits, wrecks, root, spots, get plan() { return plan; }, get crowd() { return crowd; }, get foot() { return foot; }, get people() { return people; }, later: more, stepOut, stepIn, get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }
+}
+/** What the first screen can do without, one after another, while the player is still in the menu or already on the way: the finer car, the people, traffic seen from close by, the other sky. */
+async function later() {
+  const pause = ms => new Promise(r => setTimeout(r, ms)), warm = async o => { if (composer) renderer.setRenderTarget(composer.renderTarget1); const p = renderer.compileAsync(o, camera, scene); renderer.setRenderTarget(null); await Promise.race([p, pause(4000)]); }; // shaders are built before the first frame that needs them
+  const job = async f => { for (let i = 0; i < 5; i++) try { await f(); return; } catch (e) { console.error(e); await pause(3000 * (i + 1)); } }; // on a bad line it asks again; without them the game still runs
+  await job(finer.bind(null, warm));
+  await job(async () => {
+    const P = people ?? await People.load(base, scene, Q, glowT); for (const s of P.sets) for (const o of s) await warm(o);
+    crowd = new Crowd(P, W, traffic, forced.folk ?? Q.folk); foot = new Walker(P, W, snd); crowd.onKnock = () => snd.hit(4); foot.onDown = () => mates.say(tr('Mashina turtib yubordi. Ehtiyot bo‘ling')); crowd.far = .45 + .55 * pace.s.near; people = P; if (taxi) taxi.people = P;
+  });
+  for (const id of [...IDS].sort((a, b) => (b === 'gentra') - (a === 'gentra'))) await job(async () => { const im = fleet.make(id, await loadNear(base, id)); await warm(im.body); await warm(im.wheelLo); Object.assign(fleet.m[id].im, im); await pause(120); });
+  for (const k in SKY) await job(() => loadSky(k));
+  if (Q.small) for (const n of ['road', 'road_n']) await job(() => sharpen(base, n)); // the one picture that is always close to the eye
+}
+async function finer(warm) { // the detailed version of the car the player starts with takes the place of the plain one
+  if (model === 'sport') return; const n = busy, r = await roadRig(model); if (!r.fine) { r.dispose(); throw new Error('hi'); } if (carEnv.rt) r.g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMap = carEnv.rt.texture; }); await warm(r.g);
+  const swap = () => { if (n !== busy) r.dispose(); else if (car.harm > 0 || car.dead || car.tum) setTimeout(swap, 1000); else mount(r); }; swap(); // not while the dents of the plain one can be seen
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Videokarta to‘xtab qoldi. Sahifani yangilang yoki grafikani «Past» qiling.'); });
 function fail(t, v) { put($('#msg'), t, v); document.body.classList.remove('ready', 'play'); document.body.classList.add('bad'); }
