@@ -7,7 +7,7 @@ import { Streets, lay, STEP } from './route.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), diff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), N = 72, AHEAD = 3; // slices of the strip on the road, metres between them
 
 export class Nav {
-  /** o: { base, scene, who: () => the car or the walker, foot: the walker, say(event), beep(hz) } */
+  /** o: { base, scene, who: () => the car or the walker, foot: the walker, say(event), beep(hz), ready(x, z): is the ground there, clear(x, z, r): take parked cars away } */
   constructor(o) { Object.assign(this, o); this.state = 'off'; this.name = ''; this.left = this.eta = this.s = 0; this.turn = this.next = null; this.R = null; this.t = this.lost = this.wrong = this.wait = 0; this.said = new Set(); this.strip(); }
   get on() { return this.state !== 'off'; }
   get walk() { const e = this.R?.P.at(-1), d = e && this.goal ? Math.hypot(e[0] - this.goal.x, e[1] - this.goal.z) : 0; return d > 60 ? d : 0; } // metres left on foot where no street goes up to the place
@@ -38,7 +38,10 @@ export class Nav {
     else if (this.state === 'go') { if (this.wait > .5 && this.follow(dt)) { this.set('back'); } else if (this.left < 22 && this.d < 25) { this.set('done'); this.say?.('done'); } }
     else if (this.state === 'done') { this.follow(dt); if (this.hold) { if (this.left > 70 || this.d > 60) this.set('back'); } else if (this.wait > 7) { this.stop(); return; } }
     else if (this.state === 'none' && this.wait > 6) { this.stop(); return; }
-    if (this.t > .25) { this.t = 0; this.onchange?.(); } this.ribbon(c);
+    if (this.t > .25) { this.t = 0; this.onchange?.(); this.sweep(); } this.ribbon(c);
+  }
+  sweep() { // in yards and small streets no parked car may stand on the way; looked at again when a district comes back
+    const R = this.R; if (!R || !this.clear) return; const D = R.free ??= new Uint8Array(R.P.length); for (let i = 0; i < R.P.length; i++) { if (R.Y[i] < 3) continue; const p = R.P[i], on = this.ready(p[0], p[1]); if (!on) D[i] = 0; else if (!D[i]) { D[i] = 1; this.clear(p[0], p[1], 1.9); } }
   }
   /* ---------- the strip on the road ---------- */
   strip() {

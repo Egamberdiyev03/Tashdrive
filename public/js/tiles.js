@@ -9,7 +9,7 @@ const roman = s => s.replace(/[а-яёўқғҳ]/gi, c => { const l = c.toLowerCa
 const KIND = [[/^(ulits?[aiy]|ulis[aiy]|street|st\.?)$/i, 'ko‘chasi'], [/^(proezd|proyezd)$/i, 'o‘tish'], [/^tupik$/i, 'berk'], [/^(pereulok|proulok)$/i, 'tor'], [/^(prospekt|avenue)$/i, 'shoh ko‘chasi'], [/^(shosse|road)$/i, 'yo‘li']];
 /** A street name in Uzbek spelling and order, whatever language it was mapped in: улица Навои, Tomaris Street, 2-й проезд Мустакиллик */
 export function latin(s) {
-  s = roman(s).replace(/\u200b/g, '').replace(/\bko[`'´ʻʼ‘’]?cha/gi, m => m[0] + 'o‘cha').replace(/(\S*ko‘chasi)(?=[A-Z]).*$/, '$1').trim(); const w = s.split(/\s+/), i = w.findIndex(q => KIND.some(([r]) => r.test(q))); if (i < 0) return s;
+  s = roman(s).replace(/\u200b/g, '').replace(/(\d)-(proezd|tupik)\b/gi, '$1 $2').replace(/\bstreet-(\d+)/i, '$1-ko‘chasi').replace(/\bko[`'´ʻʼ‘’]?cha/gi, m => m[0] + 'o‘cha').replace(/(\S*ko‘chasi)(?=[A-Z]).*$/, '$1').trim(); const w = s.split(/\s+/), i = w.findIndex(q => KIND.some(([r]) => r.test(q))); if (i < 0) return s;
   const k = KIND.find(([r]) => r.test(w[i]))[1]; w.splice(i, 1); if (!w.length) return s; if (k.includes('ko‘cha') || k === 'yo‘li') return w.some(q => /^ko‘cha/i.test(q)) ? w.join(' ') : w.join(' ') + ' ' + k;
   const n = w.findIndex(q => /^\d+(-(y|ya|chi|i))?$/i.test(q)), d = n < 0 ? '' : parseInt(w.splice(n, 1)[0]) + '-'; return (w.join(' ') + ' ' + d + k).trim();
 }

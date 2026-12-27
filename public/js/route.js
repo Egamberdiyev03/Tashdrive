@@ -55,13 +55,13 @@ export class Streets {
 export const STEP = 3;
 /** The way as the car drives it: a smooth line on the right-hand side, how long each part takes, and the turns. */
 export function lay(S, R, yaw = null) {
-  const P = [], T = [], turns = []; let t = 0;
+  const P = [], T = [], Y = [], turns = []; let t = 0;
   const parts = R.map((r, i) => { // offset to the lane, ends drawn back where the way bends, so the corner comes out round
     const e = r.s >> 1, w = S.w[e], off = S.ow[e] ? 0 : w < 6.5 ? Math.max(0, w - 3.6) / 2 : w / 4, L = r.to - r.from, cut = k => { const o = R[k]; if (!o) return 0; const [p, q] = k < i ? [o.s, r.s] : [r.s, o.s], a = Math.abs(bend(S.head(p, true), S.head(q, false))); return a < .5 ? 0 : Math.min(S.w[o.s >> 1] / 2 + 3, L * .4); }; let l = S.cut(r.s, r.from + cut(i - 1), r.to - cut(i + 1));
-    if (l.length > 1 && off) l = l.map((p, k) => { const a = l[Math.max(0, k - 1)], b = l[Math.min(l.length - 1, k + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / d * off, p[1] + (b[0] - a[0]) / d * off]; }); return { l, r, v: PACE[S.c[e]] };
+    if (l.length > 1 && off) l = l.map((p, k) => { const a = l[Math.max(0, k - 1)], b = l[Math.min(l.length - 1, k + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / d * off, p[1] + (b[0] - a[0]) / d * off]; }); return { l, r, v: PACE[S.c[e]], c: S.c[e] };
   });
   let last = null, left = 0; const ends = []; // every STEP metres
-  for (const { l, v } of parts) { for (const p of l) { if (!last) { P.push(p); T.push(0); last = p; left = STEP; continue; } let d = Math.hypot(p[0] - last[0], p[1] - last[1]); while (d >= left && d > 0) { const k = left / d; last = [last[0] + (p[0] - last[0]) * k, last[1] + (p[1] - last[1]) * k]; t += STEP / v; P.push(last); T.push(t); d -= left; left = STEP; } left -= d; last = p; } ends.push(P.length - 1); }
+  for (const { l, v, c } of parts) { for (const p of l) { if (!last) { P.push(p); T.push(0); last = p; left = STEP; continue; } let d = Math.hypot(p[0] - last[0], p[1] - last[1]); while (d >= left && d > 0) { const k = left / d; last = [last[0] + (p[0] - last[0]) * k, last[1] + (p[1] - last[1]) * k]; t += STEP / v; P.push(last); T.push(t); d -= left; left = STEP; } left -= d; last = p; } ends.push(P.length - 1); while (Y.length < P.length) Y.push(c); }
   if (last && Math.hypot(last[0] - P.at(-1)[0], last[1] - P.at(-1)[1]) > .3) { P.push(last); T.push(t += STEP / 7); }
   if (P.length < 2) { const q = R[0], h = S.head(q.s, false), p = P[0] ?? S.cut(q.s, 0, q.to)[0]; P.splice(0, 9, p, [p[0] + Math.sin(h) * .5, p[1] + Math.cos(h) * .5]); T.splice(0, 9, 0, .1); } // already there: still a line, if a short one
   const O = P.map((p, i) => { let x = 0, z = 0, n = 0; const m = Math.min(3, i, P.length - 1 - i); for (let k = -m; k <= m; k++) { x += P[i + k][0]; z += P[i + k][1]; n++; } return [x / n, z / n]; });
@@ -74,5 +74,5 @@ export function lay(S, R, yaw = null) {
     if (k) turns.push({ k, i: Math.round((q0 + q1) / 2), street: name(j + 1) }); i = j;
   }
   if (yaw !== null && O.length > 3 && Math.cos(dir(2) - yaw) < -.3) turns.unshift({ k: 'uturn', i: 0, street: name(0), start: true });
-  turns.push({ k: 'arrive', i: O.length - 1, street: name(R.length - 1) }); return { P: O, T, turns, L: (O.length - 1) * STEP };
+  turns.push({ k: 'arrive', i: O.length - 1, street: name(R.length - 1) }); return { P: O, T, Y, turns, L: (O.length - 1) * STEP };
 }

@@ -91,6 +91,8 @@ export class Parked {
     this.g.tag = this.b.tag = null;
   }
   reg(c) { this.g.add(c.x - 3.4, c.z - 3.4, c.x + 3.4, c.z + 3.4, c); }
+  /** Take away every car whose body, not just its middle, comes nearer than r. */
+  sweep(x, z, r) { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of this.g.at(x + i * 6, z + j * 6) ?? []) { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = x - c.x, dz = z - c.z; if (Math.hypot(Math.max(0, Math.abs(dx * s + dz * k) - c.hl), Math.max(0, Math.abs(dx * k - dz * s) - c.hw)) < r) c.gone = 1; } }
   clear(x, z, r) { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of this.g.at(x + i * 6, z + j * 6) ?? []) if (Math.hypot(c.x - x, c.z - z) < r) c.gone = 1; }
   update(dt) { // locked wheels scrub the speed off quickly
     for (const c of this.act) { if (c.tum) { if (c.tum.done) { this.act.delete(c); this.g.tag = c.T; this.reg(c); this.g.tag = null; } continue; } const v = Math.hypot(c.vx, c.vz), k = Math.max(0, 1 - 6.2 * dt / (v || 1)); c.x += c.vx * dt; c.z += c.vz * dt; c.yaw += c.spin * dt; c.vx *= k; c.vz *= k; c.spin *= Math.max(0, 1 - 4 * dt); if (v < .05 && Math.abs(c.spin) < .03) { c.vx = c.vz = c.spin = 0; this.act.delete(c); this.g.tag = c.T; this.reg(c); this.g.tag = null; } }

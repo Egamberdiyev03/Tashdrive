@@ -6,7 +6,8 @@ city.setup();P=city.P;C=dict(trunk=0,primary=0,secondary=1,tertiary=2,residentia
 E=[dict(g=e['g'],a=e['a'],b=e['b'],c=C[e['c']],o=e['ow'],w=round(e['w']*10),n=e['n'],l=int(e['link'])) for e in P['E'] if e['c'] in C and e['c']!='service']
 # drives and yards (class 5) only where a place would otherwise be far from the last street: the shortest way in from the net
 import heapq;from shapely.geometry import Point;from shapely.strtree import STRtree
-BT=STRtree(P['bg']);V=[e for e in P['E'] if e['c']=='service' and not any(P['bg'][i].intersection(e['g']).length>.5 for i in BT.query(e['g'],'intersects'))];net={e[k] for e in E for k in('a','b')};TE=STRtree([e['g'] for e in E]);TV=STRtree([e['g'] for e in V]);J=json.load(open('site/places.json'));D=[]
+BT=STRtree(P['bg']);SHUT=[(-1671,477),(-2185,1883),(-232,-650),(-238,-646),(-2036,-125),(7709,5329),(-2766,407),(-8077,3848),(-5224,2674),(-5234,-1077),(1841,-16),(-1601,-768),(3952,-3125),(4731,-5992),(4563,-5990),(-2795,-4461),(-8076,3540)] # a post or a wall stands in these drives (x east, z south)
+V=[e for e in P['E'] if e['c']=='service' and all(e['g'].distance(Point(x,-z))>3 for x,z in SHUT) and not any(P['bg'][i].intersection(e['g']).length>.5 for i in BT.query(e['g'],'intersects'))];net={e[k] for e in E for k in('a','b')};TE=STRtree([e['g'] for e in E]);TV=STRtree([e['g'] for e in V]);J=json.load(open('site/places.json'));D=[]
 for p in J['p']:q=p[5] if len(p)>5 else None;D.append((p[0],q[0]+math.cos(q[2])*9,q[1]+math.sin(q[2])*9) if q else (p[0],p[2],p[3]))
 D+=[tuple(p[:3]) for p in json.load(open('site/city.json'))['places']]+[(s[0],s[1],s[2]) for m in J['m'] for s in m['s']]
 nb=collections.defaultdict(list)
