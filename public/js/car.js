@@ -35,7 +35,7 @@ export class Car {
     if (this.dead) return 0; const d = clamp((rel - 2.5) * .016 * k, 0, .34); if (this.ht > .35) { this.ht = 0; this.hd = 0; } const a = Math.max(0, d - this.hd); this.hd += a; this.harm = Math.min(1, this.harm + a); return a;
   }
   place(x, z, yaw) {
-    Object.assign(this, { x, z, yaw, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, steer: 0, gear: 1, rpm: this.S.idle, shift: 0, thr: 0, ax: 0, ay: 0, hit: 0, reverse: false, tum: null, bumps: [], calm: 0 });
+    Object.assign(this, { x, z, yaw, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, steer: 0, gear: 1, rpm: this.S.idle, shift: 0, thr: 0, brk: 0, turn: 0, held: 0, ready: true, ax: 0, ay: 0, hit: 0, reverse: false, tum: null, bumps: [], calm: 0 });
     const g = this.w.height(x, z); this.y = g; for (const w of this.wheels) { w.om = 0; w.g = g; w.comp = this.S.rest; }
   }
   get speed() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
@@ -69,17 +69,23 @@ export class Car {
     const S = this.S, R = S.R, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     const vf = this.vx * sn + this.vz * cs, vl = this.vx * cs - this.vz * sn; // forward, left
     const av = Math.abs(vf);
-    /* pedals: brake pedal becomes reverse once stopped */
+    /* pedals: the brake stops the car and holds it there; let go and press again to back up */
     let gas = inp.gas, brk = inp.brake;
-    if (!this.reverse && brk > .1 && gas < .1 && vf < .4) { this.stopT = (this.stopT || 0) + dt; if (this.stopT > .18) this.reverse = true; } else if (!this.reverse) this.stopT = 0;
-    if (this.reverse && gas > .1 && vf > -.6) this.reverse = false;
+    if (!this.reverse) {
+      if (vf > .6) this.ready = false; else if (brk < .05) this.ready = true;
+      if (this.ready && brk > .1 && gas < .1 && vf < .4) this.reverse = true;
+    } else if (gas > .1 && vf > -.6) { this.reverse = false; this.ready = false; }
+    this.held = !this.reverse && brk > .1 && Math.abs(vf) < .3 ? this.held + dt : 0; // how long it has been standing on the brake
     if (this.reverse) [gas, brk] = [brk, gas];
-    this.thr += clamp(gas - this.thr, -dt * 9, dt * 5); this.brk = brk;
+    this.thr += clamp(gas - this.thr, -dt * 9, dt * 5); this.brk = brk = brk < this.brk ? Math.max(brk, this.brk - dt * 14) : Math.min(brk, this.brk + dt * 9); // a foot needs a moment
     /* steering: limit follows what the front tyres can use at this speed */
-    const max = .62, use = Math.min(max, Math.atan(S.wb * 12 * S.grip / Math.max(vf * vf, 1)) + .062) * Math.min(1.12, .82 + .18 * (inp.sens ?? 1)), slide = av > 6 ? Math.atan2(vl, av) : 0;
-    let target = inp.steer * use + (this.assist && !this.reverse ? (Math.abs(slide) > .06 ? clamp((slide - Math.sign(slide) * .06) * .6, -.3, .3) : 0) : 0);
+    const keys = !inp.direct, max = .62, use = Math.min(max, Math.atan(S.wb * (12 - 3.4 * clamp((av - 13) / 17, 0, 1)) * S.grip / Math.max(vf * vf, 1)) + .062 - (keys ? .02 * clamp((av - 13) / 17, 0, 1) : 0)) * (1 - .3 * brk * clamp((av - 4) / 6, 0, 1)) * Math.min(1.12, .82 + .18 * (inp.sens ?? 1)), slide = av > 6 ? Math.atan2(vl, av) : 0;
+    /* keys and buttons know only left, right and nothing: the hands on the wheel take a moment, longer at speed, so a tap is a small correction */
+    if (keys) { const back = Math.abs(inp.steer) < .05 || inp.steer * this.turn < 0, q = (inp.sens ?? 1) * dt / (.2 + .3 * clamp(av / 30, 0, 1)) * (back ? 1.35 : 1); this.turn += clamp(inp.steer - this.turn, -q, q); } else this.turn = inp.steer;
+    const ask = keys ? this.turn * (.62 + .38 * Math.abs(this.turn)) : this.turn;
+    let target = ask * use + (this.assist && !this.reverse ? (Math.abs(slide) > .06 ? clamp((slide - Math.sign(slide) * .06) * .6, -.3, .3) : 0) : 0);
     target = clamp(target, -max, max);
-    const rate = (inp.direct ? 8 : Math.abs(inp.steer) < .05 ? 4.2 : 3.6 - Math.min(av / 28, 1.7)) * (inp.sens ?? 1) * dt; this.steer += clamp(target - this.steer, -rate, rate);
+    const rate = (keys ? 4 : 6 - 3 * clamp(av / 30, 0, 1)) * dt; this.steer += clamp(target - this.steer, -rate, rate);
     /* gearbox */
     const drv = this.wheels.reduce((t, w) => t + w.om * w.drive, 0), ratio = this.reverse ? -S.rev : S.gears[this.gear - 1], tot = ratio * S.final;
     const wr = Math.abs(drv * tot) * 9.549;
@@ -93,7 +99,7 @@ export class Car {
     }
     const sick = 1 - .55 * this.harm, slow = 1 - .6 * this.harm; // a damaged car pulls less and tops out lower
     let T = 0;
-    if (this.shift <= 0) { T = torque(S.tq, this.rpm) * this.thr * tot * .9 * sick * ((S.vmax && av > S.vmax * slow) || (this.reverse && av > 9) ? 0 : 1); if (this.thr < .05 && av > 1.5) T -= Math.sign(drv) * S.eb * Math.abs(tot) * clamp((this.rpm - 800) / 2500, 0, 1); }
+    if (this.shift <= 0) { T = torque(S.tq, this.rpm) * this.thr * tot * .9 * sick * ((S.vmax && av > S.vmax * slow) || (this.reverse && av > 9) ? 0 : 1); if (this.thr < .05 && av > 1.5) T -= Math.sign(drv) * (S.eb * Math.abs(tot) * clamp((this.rpm - 800) / 2500, 0, 1) + S.m * R * (S.ev ? .55 : .35) * clamp(av / 5, 0, 1)); } // off the gas the engine holds the car back
     /* wheels */
     let Fx = 0, Fy = 0, Mz = 0, Fv = 0, Mp = 0, Mr = 0; const ws = this.wheels;
     for (const w of ws) {
@@ -112,7 +118,7 @@ export class Car {
       /* driver aids */
       let drive = T * w.drive; if (w.drive && this.assist && Math.sign(drive) * sr > .11) drive *= clamp(1 - (Math.abs(sr) - .11) * 9, .06, 1);
       if (this.assist && !inp.hand && av > 4) drive *= clamp(1.3 - Math.abs(slide) * 3.2, .1, 1);
-      const bq = S.q * R / .384; let bt = brk * (w.front ? 2350 : 1350) * bq; if (this.assist || true) { if (sr * Math.sign(wf) < -.13 && av > 2.5) w.abs = Math.max(.12, w.abs - dt * 26); else w.abs = Math.min(1, w.abs + dt * 9); } bt *= w.abs;
+      const bq = S.q * R / .384; let bt = brk * (w.front ? 2350 : 1350 * clamp(N / (S.m * G * S.a / S.wb / 2), .25, 1)) * bq; /* the rear brakes ease off as weight leaves them */ if (this.assist || true) { if (sr * Math.sign(wf) < -.13 && av > 2.5) w.abs = Math.max(.12, w.abs - dt * 26); else w.abs = Math.min(1, w.abs + dt * 9); } bt *= w.abs;
       if (inp.hand && !w.front) { bt += 2600 * bq; drive = 0; }
       const X = sr / .105, Y = ta / .082, q = Math.hypot(X, Y) || 1e-6, f = Math.sin(1.42 * Math.atan(1.25 * q)) / Math.sin(Math.min(1.42 * Math.PI / 2, Math.PI / 2)), F = mu * N * f;
       const fx = F * X / q, fy = F * Y / q;

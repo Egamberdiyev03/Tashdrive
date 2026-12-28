@@ -92,6 +92,9 @@ Birinchi ekranga "past" darajasida 14 MB o'rniga taxminan 5,2 MB keladi (siqilga
 - `public/js/intro.js` dagi `ALL`: birinchi ekran uchun keladigan baytlar. Hajm o'zgarsa, yangilang.
 - Yangi JS modul qo'shilsa, `index.html` dagi `modulepreload` ro'yxatiga ham qo'shing.
 
+### Tormoz va rul (2026-12-28)
+`public/js/car.js`: tormoz bosib turilsa, mashina to'xtaydi va joyida turadi; orqaga yurish uchun tormozni qo'yib, yana bosiladi (`ready`, `held`). Tugma va klaviaturada rul bir zumda emas, 0,2 dan 0,5 soniyagacha buriladi (`turn`), tezlik oshgan sari sekinroq. Gazni qo'yib yuborganda dvigatel tormozlaydi. Orqa tormoz og'irlik kamayganda bo'shaydi. `public/js/input.js`: telefonda tormozning eng yengil bosilishi 70%.
+
 ### Kirganlar hisobi
 
 - `public/js/hisob.js` brauzerda saqlangan tasodifiy raqamni `/hisob/men` ga yuboradi: ochilganda, har 2 daqiqada va yopilganda. Ism ham, IP manzil ham saqlanmaydi. `navigator.webdriver` (sinov brauzerlari) sanalmaydi.
