@@ -1,7 +1,7 @@
 // The places rebuilt after photographs: Tashkent City, the television tower and its rotunda, Amir Temur square and museum, the Magic City castle,
 // the Ankhor wheel, IT Park and the ministry beside it. Shapes only: nothing here is taken from a picture. Outlines: data/landmarks2.py, rider: data/statue.py.
 import * as THREE from 'three';
-import { get } from './early.js';
+import { soon } from './early.js';
 import { hash, fromB64 } from './mesh.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2, smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -147,13 +147,31 @@ export function places2({ add, Kit, ring, mid, shrink, S, W, Q, F, cv, tex, std,
 
   /* ---------- Amir Temur square: the rider and Hotel Uzbekistan ---------- */
   {
-    let geo; const bronze = std({ color: '#5d6152', metalness: .5, roughness: .5 }); get(base + 'statue.json').then(r => r.json()).then(J => { const q = new Int16Array(fromB64(J.p).buffer), p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q[i] / 500; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(fromB64(J.i).buffer), 1)); g.computeVertexNormals(); g.computeBoundingSphere(); geo = g; for (const h of wait.splice(0)) h(); }).catch(() => { }); const wait = [];
-    bronze.onBeforeCompile = s => { s.uniforms.uNt = night; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNt;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.34,.2,.07)*uNt*(.55+.45*max(0.,-normal.y+.4));'); }; // gold in the floodlights after dark
+    let geo; const wait = [], noise = `
+float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float vn(vec3 p){p=vec3(p.x*.8+p.y*.36-p.z*.48,p.z*.8+p.x*.6,p.y*.933+p.x*.08+p.z*.35)+.35*sin(p.yzx*2.3);vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`;
+    const own = (m, head, body) => { m.onBeforeCompile = s => { s.uniforms.uNt = night; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOp,vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vOn=normal;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNt;varying vec3 vOp,vOn;' + noise).replace('#include <color_fragment>', '#include <color_fragment>\n' + body).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + head); }; m.customProgramCacheKey = () => 'temur' + body.length; return m; };
+    const lamp = k => `totalEmissiveRadiance+=vec3(.34,.2,.07)*uNt*(.55+.45*max(0.,-normal.y+.4))*${k};`; // gold in the floodlights after dark
+    const bronze = own(std({ color: '#ffffff', vertexColors: true, metalness: .42, roughness: .5 }), lamp('vColor.r'), // weathered bronze: dark in the hollows, dusty grey on top, brown where the rain runs
+      'float n1=vn(vOp*vec3(1.6,.7,1.6)),n2=vn(vOp*vec3(9.,3.,9.)),up=smoothstep(.1,.9,vOn.y/max(length(vOn),.05));vec3 bz=mix(vec3(.105,.096,.084),vec3(.150,.126,.096),smoothstep(.45,.8,n1));bz=mix(bz,vec3(.215,.212,.195),up*.6);bz*=.82+.36*n2;if(vOp.y<1.25&&abs(vOp.x)>.0)bz=mix(bz,vec3(.20,.20,.175),(1.-smoothstep(.75,1.25,vOp.y))*.7);diffuseColor.rgb=bz*(.32+.9*vColor.r*vColor.r);');
+    const granite = own(std({ color: '#ffffff', metalness: .05, roughness: .24 }), 'totalEmissiveRadiance+=(diffuseColor.rgb*.42+.012)*vec3(1.1,.9,.6)*uNt;', // polished red granite in tall slabs, black at the two ends
+      'float px=length(fwidth(vOp)),far=smoothstep(.0,.05,px),a=mix(vn(vOp*13.)*.6+vn(vOp*29.+3.)*.4,.5,smoothstep(.03,.12,px)),b=mix(vn(vOp*61.+7.),.5,smoothstep(.006,.03,px)),c=vn(vOp*vec3(5.,3.4,5.)+vn(vOp*11.)*1.3);vec3 g=mix(vec3(.085,.028,.022),vec3(.190,.062,.040),smoothstep(.2,.78,a*.8+c*.2));g=mix(g,vec3(.34,.16,.11),smoothstep(.6,.95,b)*.6);bool pan=vOp.y>2.2&&vOp.y<4.98;if(pan&&abs(vOn.z)>.7)g=mix(vec3(.012,.011,.010),vec3(.06,.05,.04),smoothstep(.55,.85,a*.6+b*.4));else if(!pan)g=g*.62+vec3(.02,.012,.012);float w=1.+30.*far,u=abs(vOn.x)>.5?vOp.z/1.5:vOp.x/1.73+.5;float j=abs(fract(u)-.5);if(abs(vOn.y)<.5&&!(pan&&abs(vOn.z)>.7))g*=1.-.6*(1.-smoothstep(.004,.010,abs(j-.5)*1.))*(1.-far*.6);diffuseColor.rgb=g;');
+    soon(base + 'statue.json').then(r => r.json()).then(J => {
+      const q = new Int16Array(fromB64(J.p).buffer), a = new Uint8Array(fromB64(J.a).buffer), p = new Float32Array(q.length), c = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { p[i] = q[i] / 2000; c[i] = a[i / 3 | 0] / 255; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fromB64(J.m).buffer), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(fromB64(J.i).buffer), 1)); g.computeBoundingSphere(); geo = g; for (const h of wait.splice(0)) h();
+    }).catch(() => { });
+    const stone = P => { // a stack of four-sided tiers from [half width, half length, height]
+      const p = [], n = [], t = (a, b, c, d) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; for (const q of [a, b, c, a, c, d]) { p.push(...q); n.push(m[0] / l, m[1] / l, m[2] / l); } };
+      const R = ([w, l, y]) => [[w, y, l], [w, y, -l], [-w, y, -l], [-w, y, l]]; for (let i = 1; i < P.length; i++) { const a = R(P[i - 1]), b = R(P[i]); for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; t(a[e], a[f], b[f], b[e]); } } const c = R(P.at(-1)); t(c[0], c[1], c[2], c[3]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3)); return g;
+    };
+    const PLINTH = [[2.62, 6.15, .9], [2.62, 6.15, 1.42], [2.52, 6.05, 1.45], [2.5, 6.03, 1.56], [2.3, 5.83, 1.62], [2.08, 5.61, 1.74], [1.95, 5.48, 1.92], [1.93, 5.46, 1.97], [1.86, 5.39, 1.97], [1.86, 5.39, 2.2], [1.73, 5.26, 2.2], [1.73, 5.26, 4.98], [1.8, 5.33, 4.98], [1.8, 5.33, 5.08], [1.88, 5.41, 5.1], [1.88, 5.41, 5.18], [2.02, 5.55, 5.22], [2.02, 5.55, 5.34], [1.92, 5.45, 5.42], [1.8, 5.33, 5.46], [1.8, 5.33, 5.8]];
+    for (const m of [bronze, granite]) W.warm.add(new THREE.Mesh(stone([[.1, .1, 0], [.1, .1, .1]]), m)); // shaders built while loading
     take(0, 0, 17); add(0, 0, 14, 900, k => {
-      const f = k.at(0, 0, Math.PI - .3), R1 = [.42, .17, .13], R2 = [.5, .22, .17]; for (const [R, y, c] of [[17.5, .1, [.64, .6, .57]], [16, .22, [.7, .66, .62]]]) k.slab(circle(0, 0, R, 48), 0, y, c); k.lathe(0, 0, [[14.5, .2], [12, .42], [6, .7]], 40, 'trim', [.2, .28, .08]); k.slab(box4(f, 0, 0, 7.2, 12.6), 0, .95, [.55, .5, .48]);
-      const tier = (w, d, y0, y1, w1 = w, d1 = d, c = R1) => { const a = box4(f, 0, 0, w, d).map(p => [p[0], y0, p[1]]), b = box4(f, 0, 0, w1, d1).map(p => [p[0], y1, p[1]]); sheet(k, 'tile', [...a, a[0]], [...b, b[0]], c, null, [0, 0]); k.cap(b.map(p => [p[0], p[2]]), y1, 'tile', c); }; // polished red granite
-      tier(6, 11.2, .95, 1.5, 6, 11.2, R2); tier(5.7, 10.9, 1.5, 1.95, 4.9, 10, R1); tier(4.8, 9.9, 1.95, 5.5, 4.6, 9.7); tier(4.8, 9.9, 5.5, 5.75, 5, 10.2, R2); tier(5, 10.2, 5.75, 6, 4.4, 9.4, R2); f.sign('AMIR TEMUR', 0, 4.3, 4.98, .62, null, '#d9b45c');
-      const o = new THREE.Mesh(geo ?? new THREE.BufferGeometry(), bronze); o.position.set(0, 5.95, 0); o.rotation.y = Math.PI - .3; o.scale.setScalar(1.14); if (!geo) wait.push(() => { o.geometry = geo.clone(); o.updateMatrix(); }); else o.geometry = geo.clone(); k.o.push(o);
+      const f = k.at(0, 0, Math.PI - .3); for (const [R, y, c] of [[17.5, .1, [.64, .6, .57]], [16, .22, [.7, .66, .62]]]) k.slab(circle(0, 0, R, 48), 0, y, c); k.lathe(0, 0, [[14.5, .2], [12, .42], [6, .7]], 40, 'trim', [.2, .28, .08]); k.slab(box4(f, 0, 0, 7, 14), 0, .92, [.42, .3, .28]);
+      for (const [t, y, h] of [['AMIR TEMUR', 4.42, .5], ['KUCH ADOLATDADUR', 3.86, .25], ['СИЛА В СПРАВЕДЛИВОСТИ', 3.54, .24], ['STRENGTH IN JUSTICE', 3.22, .25]]) f.sign(t, 0, y, 5.28, h, null, '#d9b45c');
+      const put = (g, m, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(-Math.sin(.3) * -z, y, -Math.cos(.3) * z); o.rotation.y = Math.PI - .3; k.o.push(o); return o; }; put(stone(PLINTH), granite, 0, 0);
+      const o = put(geo ? geo.clone() : new THREE.BufferGeometry(), bronze, 5.79, .32); if (!geo) wait.push(() => { o.geometry = geo.clone(); o.updateMatrix(); });
     }); post(0, 0, 5.6);
   }
   {

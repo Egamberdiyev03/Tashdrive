@@ -10,7 +10,7 @@ import { haze } from './look.js';
 import { Pace } from './pace.js';
 import { tr, put, aria, dist } from './i18n.js';
 import { buildWorld, pictures, sharpen, glb, Grid } from './world.js';
-import { early, get } from './early.js';
+import { early, get, opened } from './early.js';
 import { CityMap } from './citymap.js';
 import { Places } from './places.js';
 import { Net } from './net.js';
@@ -366,7 +366,7 @@ async function boot() {
   const bar = $('#bar i'), msg = $('#msg'); let done = 0; const step = async t => { done++; bar.style.width = Math.min(97, 4 + done * 4) + '%'; if (t) put(msg, t); await new Promise(r => setTimeout(r)); };
   const at0 = forced.at ?? (store.get('at', '') || '').split(',').map(Number), [ax, az] = at0.length === 2 && at0.every(q => Math.abs(q) < 3e4) ? at0 : [150, 95], near = new Set(), R0 = Math.min(Q.load, 300), t1 = forced.time ?? store.get('time', 'kun'), t0 = TIMES[t1] ? t1 : 'kun';
   for (const x of [ax - R0, ax, ax + R0]) for (const z of [az - R0, az, az + R0]) near.add(`city/${Math.floor(x / 2000)}_${Math.floor(-z / 2000)}.json?v=793d99b7`);
-  early(...['city.json', 'cars/far.json', model === 'sport' ? 'car.json' : `cars/${model}.json`, 'landmarks.json', 'statue.json', 'signals.json', 'bus.json', 'divide.json', 'places.json', 'races.json', 'tex/tree_a.json', 'tex/tree_b.json', 'tex/tree_c.json', ...near].map(f => base + f)); pictures(base, Q); // everything the first screen needs, asked for at once
+  early(...['city.json', 'cars/far.json', model === 'sport' ? 'car.json' : `cars/${model}.json`, 'landmarks.json', ...(Math.hypot(ax, az) < 700 ? ['statue.json'] : []), 'signals.json', 'bus.json', 'divide.json', 'places.json', 'races.json', 'tex/tree_a.json', 'tex/tree_b.json', 'tex/tree_c.json', ...near].map(f => base + f)); pictures(base, Q); // everything the first screen needs, asked for at once
   const skies = loadSky(t0), font = Promise.race([document.fonts.load('700 20px Overpass'), new Promise(r => setTimeout(r, 2000))]).catch(() => {}); skies.catch(() => {});
   const res = await get(base + 'city.json'); if (!res.ok) throw new Error('xarita ' + res.status); city = await res.json(); await font;
   W = await buildWorld(scene, city, Q, base, step); put(msg, 'Mashinalar'); await step();
@@ -401,7 +401,7 @@ async function boot() {
   if (spots) for (const bare of [false, true]) W.warm.add(spots.plate(['A', 'talim'], 0, 1, 0, 0, 2, bare)); // street signs and rooftop lettering too
   if (rig?.shell) { rig.shell.hit([0, .6, 2], [0, 0, -1], 14, 1.2); while (rig.shell.todo.length) rig.shell.step(); rig.shell.repair(); } // the denting code has run once, so the first real blow is as quick as the next
   W.warm.visible = true; W.warm.position.set(car.x, .2, car.z); W.warm.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } }); tick(.016); scene.remove(W.warm); // one real frame with every landmark material: textures and shadow shaders are ready before the drive
-  bar.style.width = '100%'; document.body.classList.add('ready'); $('#go').focus();
+  bar.style.width = '100%'; document.body.classList.add('ready'); opened(); $('#go').focus();
   const more = later();
   $('#go').onclick = () => { snd.start(); playing = true; document.body.classList.add('play'); camYaw = car.yaw; canvas.focus(); if (touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } };
   if (forced.manual) { window.game = { get race() { return race; }, get nav() { return nav; }, get taxi() { return taxi; }, guide, get rig() { return rig; }, fire, explode, me, bits, wrecks, root, spots, get plan() { return plan; }, get crowd() { return crowd; }, get foot() { return foot; }, get people() { return people; }, later: more, stepOut, stepIn, get pace() { return pace; }, net, mates, toMate, get clock() { return clock; }, tick, car, camera, renderer, scene, setTime, setCar, setPaint, fleet, parked, traffic, step: t => { for (let i = 0; i < t * 60; i++) tick(1 / 60, false); }, actions, W, play() { playing = true; document.body.classList.add('play'); }, travel, setCam(i) { cam = i; rig.view(i); camYaw = car.yaw; }, respawn }; } else { last = performance.now(); requestAnimationFrame(loop); }

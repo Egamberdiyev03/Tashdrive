@@ -5,7 +5,7 @@ const TIPS = ['Butun Toshkent: istalgan ko‘chadan boshlang', 'Taksi: yo‘lovc
 let n = 0, top = 0; put(tip, TIPS[0]);
 const next = setInterval(() => { tip.style.opacity = 0; setTimeout(() => { put(tip, TIPS[++n % TIPS.length]); tip.style.opacity = 1; }, 350); }, 5200);
 // How far: half from the steps of the game, half from what has come down the line, so that it also moves during one long download. ALL is a first visit on a phone.
-const ALL = 5.2e6, line = $('#bar b'), show = () => {
+const ALL = 5.6e6, line = $('#bar b'), show = () => {
   const m = Math.min(100, parseFloat(bar.style.width) || 0), b = performance.getEntriesByType('resource').reduce((s, r) => s + r.encodedBodySize, 0) / ALL * 100, v = m >= 97 || !b ? m : Math.min(96, (m + b) / 2);
   if (v > top) top = v; pct.textContent = Math.floor(top) + '%'; line.style.transform = `scaleX(${top / 100})`;
 }, beat = setInterval(show, 400);
