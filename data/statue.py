@@ -218,27 +218,33 @@ pa=V(-1.33,12.84,2.12);ell(pa,(.22,.11,.28),.07,rot(pitch=.12))
 for j in range(4):q=pa+np.array([-.16+.107*j,0,.2]);L=[.34,.42,.45,.38][j];rope([q,q+np.array([0,.03,L*.55]),q+np.array([0,-.03,L])],[.068,.062,.045],.015,n=5)
 rope([pa+np.array([.18,-.02,-.1]),pa+np.array([.33,-.05,.1]),pa+np.array([.34,-.08,.28])],[.075,.07,.045],.03,n=5)
 # neck and head, looking ahead
-cap(V(0,12.5,-1.15),V(0,13.3,-1.02),  .40,.33,.12);Q=rot(pitch=.05);hc=V(0,13.98,-1.05);h_=lambda x,y,z:hc+Q@np.array([x,y,z],float)
-ell(h_(0,.12,-.08),(.44,.52,.54),.06);ell(h_(0,-.18,.10),(.40,.45,.43),.12)
+cap(V(0,12.5,-1.2),V(0,13.45,-1.22),.41,.33,.12);Q=rot(yaw=-.45,pitch=.03);hc=V(0,14.10,-1.27);h_=lambda x,y,z:hc+Q@np.array([x,y,z],float)
+E=lambda c,r,k,R=np.eye(3),cut=False:ell(c,r,k,Q@R,cut)
+E(h_(0,.12,-.08),(.44,.52,.54),.06);E(h_(0,-.18,.10),(.40,.45,.43),.12)
 cap(h_(-.24,.17,.40),h_(.24,.17,.40),.075,.075,.06)                                                          # brow
 for s in(1,-1):
-    ell(h_(s*.17,.06,.475),(.11,.075,.09),.04,cut=True);ell(h_(s*.17,.055,.41),(.085,.055,.06),.012);ell(h_(s*.25,-.1,.35),(.12,.09,.12),.08);cap(h_(s*.05,.185,.49),h_(s*.28,.2,.40),.035,.03,.02)
-    ell(h_(s*.46,-.02,-.05),(.055,.15,.1),.025,rot(yaw=s*.3));ell(h_(s*.5,-.02,-.03),(.03,.08,.05),.02,cut=True)
+    E(h_(s*.17,.06,.475),(.11,.075,.09),.04,cut=True);E(h_(s*.17,.055,.41),(.085,.055,.06),.012);E(h_(s*.25,-.1,.35),(.12,.09,.12),.08);cap(h_(s*.05,.185,.49),h_(s*.28,.2,.40),.035,.03,.02)
+    E(h_(s*.46,-.02,-.05),(.055,.15,.1),.025,rot(yaw=s*.3));E(h_(s*.5,-.02,-.03),(.03,.08,.05),.02,cut=True)
     rope([h_(s*.03,-.225,.52),h_(s*.15,-.27,.47),h_(s*.24,-.42,.36)],[.055,.055,.03],.025,n=6)                    # moustache
     rope([h_(s*.40,.02,.05),h_(s*.37,-.3,.14),h_(s*.24,-.5,.3)],[.03,.05,.08],.09)                             # beard along the jaw
 limb([h_(0,.14,.46),h_(0,-.08,.60),h_(0,-.13,.585)],[.055,.08,.09],.05)
-for s in(1,-1):ell(h_(s*.075,-.135,.535),(.055,.05,.07),.02)
+for s in(1,-1):E(h_(s*.075,-.135,.535),(.055,.05,.07),.02)
 cap(h_(-.08,-.325,.475),h_(.08,-.325,.475),.045,.045,.02)
-limb([h_(0,-.40,.38),h_(0,-.54,.42),h_(0,-.68,.46)],[.22,.18,.07],.05)
-for i in range(7):a=(i-3)*.085;rope([h_(a,-.4,.50-abs(a)*.5),h_(a*.95,-.54,.57-abs(a)*.6),h_(a*.5,-.72,.50)],[.04,.045,.02],.015,n=5)
-# crown: a band, then points, over a domed cap; mace-headed plume behind
-K=rot(pitch=.30);kc=h_(0,.33,-.10)
-s=box(kc-1,kc+1.1,0);x,y,z=loc(s,kc,K);r=np.sqrt((x/.86)**2+z**2);an=np.arctan2(x/.86,z);tip=.30+.16*np.abs(((an/6.283*8)%1)*2-1)
-w=.575+.12*np.clip(y,0,.6);melt(s,np.maximum(np.maximum(np.abs(r-w)-.05,-.02-y),(y-tip)*.7).astype(np.float32),.015);melt(s,np.maximum(np.abs(r-w-.04)-.045,np.abs(y-.05)-.05).astype(np.float32),.015)
-melt(s,np.maximum(np.abs(r-w-.03)-.04,np.sqrt((((an/6.283*8+.5)%1-.5)*.44)**2+(y-.24)**2)-.085).astype(np.float32),.015)
-ell(kc+K@np.array([0,.12,0]),(.46,.38,.53),.03)
-for i in range(18):a=i/18*6.283;ell(kc+K@np.array([.56*.86*np.sin(a)*1.06,-.03,.56*np.cos(a)*1.06]),(.05,.05,.05),.012)
-a=kc+K@np.array([0,.3,-.55]);b=V(0,15.28,-2.62);limb([a,b],[.075,.06],.03);ell(a*.62+b*.38,(.1,.1,.1),.02);ell(b,(.15,.14,.15),.02);ell(a*.15+b*.85,(.085,.085,.085),.02)
+limb([h_(0,-.40,.38),h_(0,-.52,.45),h_(0,-.62,.48)],[.24,.21,.11],.05)
+for i in range(7):a=(i-3)*.085;rope([h_(a,-.4,.50-abs(a)*.5),h_(a*.95,-.54,.57-abs(a)*.6),h_(a*.5,-.66,.50)],[.04,.045,.02],.015,n=5)
+# crown, worn far back on the head: a double rim from the hairline to the nape, walls that open outwards to eight points, a dome, and a finial along its axis
+K=Q@rot(pitch=.90);kc=h_(0,.10,-.05);k_=lambda x,y,z:kc+K@np.array([x,y,z],float)
+s=box(kc-1.1,kc+1.1,0);x,y,z=loc(s,kc,K);r=np.sqrt((x/.93)**2+z**2);an=np.arctan2(x/.93,z);saw=np.abs(((an/6.2832*8)%1)*2-1)
+w=.50+.20*np.clip(y,0,.6)**.9;tip=.40+.11*saw**1.3;w=w+.035*saw*np.clip(y/.4,0,1)
+melt(s,(np.maximum(np.maximum(r-w,-.04-y),y-tip)*.8).astype(np.float32),.015)                                  # walls and points, filled
+melt(s,((np.sqrt((x/.50)**2+(np.maximum(y,0)/.60)**2+(z/.53)**2)-1)*.46+np.maximum(-y,0)).astype(np.float32),.03)   # dome
+for y0,t in((.0,.045),(.115,.032)):melt(s,(np.sqrt((r-w-.012)**2+(y-y0)**2)-t).astype(np.float32),.012)       # double rim
+orn=np.abs(np.sin(an*12+2.5*np.sin(y*16))+.8*np.cos(y*30+2*np.sin(an*12)))*.05-.018
+melt(s,np.maximum(np.maximum(orn,np.abs(r-w-.01)-.03),np.maximum(.16-y,y-tip+.05)).astype(np.float32),.012)      # leafwork
+melt(s,np.maximum(np.maximum(np.abs(r-w-.005)-.03,y-tip-.012),tip-.045-y).astype(np.float32),.012)               # raised edge along the points
+for i in range(8):a=i/8*6.2832;ell(k_(.62*.93*np.sin(a),.29,.62*np.cos(a)),(.05,.05,.05),.015)
+for y0,r0 in((.58,.16),(.64,.12)):cap(k_(0,y0,0),k_(0,y0+.02,0),r0,r0*.9,.02)
+limb([k_(0,.55,0),k_(0,.70,0),k_(0,.95,0),k_(0,1.12,0),k_(0,1.26,0)],[.09,.055,.055,.075,.11],.03);cap(k_(0,.84,0),k_(0,.86,0),.08,.08,.015);ell(k_(0,1.30,0),(.12,.09,.12),.03,K)
 # cloak: collar, over the shoulders, then streaming back in folds
 def sheet(rows,t,k):                                              # rows of points across, a skin between them
     a=np.array(rows);cloud(zoom(a,(max(1,int(a.shape[0]*6)/a.shape[0]),max(1,int(a.shape[1]*5)/a.shape[1]),1),order=3).reshape(-1,3),t,k)
